@@ -2,7 +2,7 @@
 
 Uso:
     python src/track.py files/V04_pontos_take1_60fps.MOV [--model cv|ca]
-                        [--sigma-proc 800] [--sigma-meas 2] [--max-dark 15]
+                        [--sigma-proc 800] [--sigma-meas 2] [--max-dark 30]
                         [--width 960] [--anteparo x0,y0,x1,y1] [--show]
     python src/track.py 0 --show          # webcam (comece com a cena vazia)
 
@@ -101,7 +101,8 @@ def main():
     ap.add_argument("--sigma-proc", type=float, default=800.0,
                     help="ruído de processo (px/s² no CV, px/s³ no CA)")
     ap.add_argument("--sigma-meas", type=float, default=2.0, help="ruído do detector (px)")
-    ap.add_argument("--max-dark", type=int, default=15, help="máx. de quadros só com predição")
+    ap.add_argument("--max-dark", type=int, default=30,
+                    help="máx. de quadros só com predição (justificativa: relatorio/fundamentacao.md)")
     ap.add_argument("--width", type=int, default=960, help="largura de processamento (px)")
     ap.add_argument("--anteparo", type=parse_anteparo, default=None,
                     help="oclusão virtual x0,y0,x1,y1 em pixels da imagem original")
