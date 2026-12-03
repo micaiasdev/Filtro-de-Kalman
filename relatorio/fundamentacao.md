@@ -1,0 +1,321 @@
+# Fundamentação Teórica (rascunho da Pessoa A)
+
+Notação da aula: **x** estado, **Σ** covariância do estado, **D** matriz de transição,
+**M** matriz de medição, **Σd** ruído de processo, **Σm** ruído de medição.
+Implementação: `src/kalman.py` (filtro) e `src/tracker.py` (associação e ciclo de vida).
+
+## 1. O problema
+O detector HSV entrega, a cada quadro, só a **posição** do centroide de cada mancha laranja.
+Essa posição tem ruído, às vezes falta (mão, corpo, anteparo) e às vezes vem errada (pele,
+presilha da rede). Queremos uma estimativa suave da posição da bola, uma predição de onde ela
+estará no próximo quadro e uma medida de confiança nessa predição. O filtro de Kalman entrega
+as três coisas, desde que o movimento e o ruído sejam aproximadamente lineares e gaussianos.
+
+## 2. Vetor de estado
+Modelo principal, **velocidade constante (CV)**:
+
+    x = [px, py, vx, vy]ᵀ        (px, py em pixels; vx, vy em px/s)
+
+- A posição é o que o detector mede.
+- A velocidade **não é medida**: o filtro a deduz da sequência de posições. Ela é o que
+  permite prever a bola quando não há medição (oclusão) e posicionar a região de busca.
+- Coordenadas na resolução de trabalho (960 px de largura). Não convertemos para metros nesta
+  etapa: a câmera está na diagonal, e a escala muda ao longo da mesa (a bola de 40 mm tem
+  ~6,5 px no fundo e ~15 px na frente). A conversão para a mesa fica para a homografia (Fase 4).
+
+Modelo alternativo, **aceleração constante (CA)**: x = [px, py, vx, vy, ax, ay]ᵀ.
+
+## 3. Modelo de movimento: D(dt)
+Cinemática em um intervalo dt:
+
+    CV:  p_k = p_{k-1} + v_{k-1}·dt                 v_k = v_{k-1}
+
+         D = | 1 0 dt 0  |
+             | 0 1 0  dt |
+             | 0 0 1  0  |
+             | 0 0 0  1  |
+
+    CA:  p_k = p + v·dt + ½·a·dt²    v_k = v + a·dt    a_k = a
+
+O dt é o tempo real entre quadros (1/60 s nos nossos clipes, 1/120 s na base OSAI, irregular na
+webcam), e D é recalculada a cada passo.
+
+**Por que velocidade constante.** A 60 fps, dt ≈ 16,7 ms. Nesse intervalo a velocidade da bola
+quase não muda, exceto em eventos curtos (quique, rebatida, rede). Tudo o que o modelo não
+descreve (gravidade, atrito, quiques) é tratado como **aceleração aleatória não modelada**, que
+entra em Σd. O modelo CV tem só 4 estados, converge com poucas medições e reage bem a mudanças
+bruscas de direção.
+
+**O que muda no modelo CA.** A gravidade vira um estado (ay ≈ constante), o que descreve melhor a
+parábola no ar e deve reduzir o atraso nesse trecho. Em troca:
+- são 6 estados a estimar, o que exige mais medições para convergir;
+- no quique, a aceleração é um impulso (muda de sinal em um quadro), o que viola o modelo mais
+  do que no CV;
+- durante a oclusão, a predição extrapola uma aceleração estimada com ruído, e o erro cresce com t².
+
+A comparação CV × CA é feita nos experimentos.
+
+## 4. Modelo de medição: M e Σm
+O detector mede só a posição:
+
+    z = M·x + ruído,      M = | 1 0 0 0 |
+                              | 0 1 0 0 |
+
+    Σm = σm²·I₂
+
+Supomos que o erro do centroide tem a mesma variância em x e y, é independente entre os eixos e
+é independente de um quadro para o outro. σm (em px) é **medido** (ver §8), não chutado.
+
+## 5. Ruído de processo: Σd = G·σ²·Gᵀ
+Hipótese: durante cada dt age uma aceleração desconhecida a ~ N(0, σ²), constante no intervalo,
+independente em x e y. O efeito dela no estado é
+
+    Δp = ½·a·dt²,   Δv = a·dt    ⇒   G = | ½dt²  0   |
+                                         | 0    ½dt² |
+                                         | dt    0   |
+                                         | 0     dt  |
+
+    Σd = σ²·G·Gᵀ
+
+Assim Σd tem a forma certa (posição e velocidade correlacionadas) e escala corretamente com dt.
+No modelo CA o mesmo raciocínio vale para o "jerk" (derivada da aceleração), com
+G = [dt³/6, dt²/2, dt]ᵀ por eixo.
+
+**Ordem de grandeza (CV, σ = 800 px/s², a 60 fps).** A cada quadro, a perturbação de 1σ é de
+~0,11 px na posição e ~13 px/s na velocidade. Pela escala local da bola, 800 px/s² equivale a
+~2 a 5 m/s², abaixo da gravidade (9,8 m/s² ≈ 1600 a 3700 px/s² na imagem). Por isso, no ar, o
+modelo CV com σ = 800 deve atrasar um pouco em relação à parábola. O experimento (ii) varia σ.
+
+## 6. As equações do filtro
+**Predição** (sempre, a cada quadro):
+
+    x⁻ = D·x
+    Σ⁻ = D·Σ·Dᵀ + Σd
+
+**Correção** (só quando há medição associada):
+
+    K = Σ⁻·Mᵀ·(M·Σ⁻·Mᵀ + Σm)⁻¹      (ganho de Kalman)
+    x = x⁻ + K·(z − M·x⁻)
+    Σ = (I − K·M)·Σ⁻
+
+O ganho K pondera duas incertezas:
+- **Σd pequeno** (ou Σm grande): Σ⁻ fica pequeno, K fica pequeno e o filtro confia no modelo.
+  É o **elefante**: trajetória lisa, mas atrasada nas mudanças.
+- **Σd grande** (ou Σm pequeno): K → 1 e o filtro segue a medição. É o **peixinho-dourado**:
+  responde rápido, mas copia o ruído.
+
+**Sem medição** (oclusão), só a predição roda. Σ⁻ cresce a cada quadro (o Σd se acumula e a
+incerteza da velocidade se propaga para a posição), e é isso que faz a região de busca crescer.
+
+**Inicialização.** A posição vem da primeira medição, com variância σm². A velocidade começa em
+0, com desvio σ_v0 = 300 px/s, ou seja, "não sei a velocidade". As primeiras medições a estimam.
+
+## 7. Associação de dados (gating) e ciclo de vida
+O detector devolve **todos** os candidatos laranja. Para cada um calculamos a inovação e sua
+covariância:
+
+    r = z − M·x⁻,     Σr = M·Σ⁻·Mᵀ + Σm,     d² = rᵀ·Σr⁻¹·r   (distância de Mahalanobis)
+
+Se a bola estiver de fato onde o modelo diz, d² segue uma qui-quadrado com 2 graus de liberdade.
+Aceitamos só d² ≤ 9,21 (quantil de 99%): a elipse vermelha do vídeo é exatamente essa região.
+Entre os aceitos, escolhemos o de menor d² (vizinho mais próximo). Assim, um braço ou uma raquete
+fora da elipse não "puxam" o filtro, mesmo sendo maiores que a bola.
+
+Ciclo de vida (`src/tracker.py`):
+- **Tentativa → confirmada:** 3 associações seguidas e velocidade ≥ 60 px/s. A bola em jogo se
+  move; ruído laranja parado, não.
+- **No escuro:** a trilha confirmada sem medição segue só com a predição por até `max_dark`
+  quadros. Depois é descartada e a busca recomeça (ver §9).
+- **Troca por uma bola nova:** enquanto a trilha está no escuro, os candidatos de fora da região
+  de busca continuam gerando trilhas tentativas. Se uma delas for confirmada (as mesmas 3 medições
+  em movimento), ela substitui a trilha no escuro (status `nova_trilha` no log).
+
+## 8. Escolha de σm
+σm é o desvio-padrão do erro do centroide. Medimos em duas etapas (script `src/medir_ruido.py`,
+tabela em `output/ruido/ruido_960.csv`, valores a 960 px de largura).
+
+**(a) Ruído "de bancada": quanto o centroide treme em condições boas.**
+
+| Situação | Trecho | Bola (diâmetro) | Desvio |
+|---|---|---|---|
+| Parada, V01 (5 posições, ~3 s cada) | q208–1212 | 5,8 a 12,6 px | 0,09 a 0,44 px (std por posição) |
+| Parada, V01, só a parte que muda de quadro a quadro | idem | idem | 0,03 a 0,06 px (Δ²/√6) |
+| Rolando, V03 (620 → 119 px/s) | q175–267 | ~9 px | 0,17 px perpendicular à trajetória; 0,10 a 0,20 px (Δ²/√6) |
+
+- Na bola parada, a variação rápida (quadro a quadro) é minúscula, ~0,05 px. O desvio maior,
+  até 0,44 px, vem de variações lentas (luz, compressão do vídeo), e é maior quando a bola é
+  pequena (no fundo da mesa), porque cada pixel de borda pesa mais no centroide.
+- Na bola rolando, a trajetória na imagem não é uma reta perfeita (0,87 px em relação à reta),
+  mas é uma curva suave (0,17 px em relação à parábola). A curvatura vem da lente e da trajetória
+  real, não do detector.
+- O estimador da segunda diferença usa z[k+1] − 2z[k] + z[k−1] = a·dt² + ruído. A 60 fps, a·dt²
+  é desprezível, e o ruído branco de desvio σ vira desvio σ·√6. Por isso σ ≈ std(Δ²z)/√6, sem
+  precisar ajustar nenhum modelo.
+
+Conclusão de (a): em condições boas, o detector erra **0,1 a 0,5 px**.
+
+**(b) Erro efetivo durante o jogo.** No V04 a bola chega a milhares de px/s, fica borrada (a
+mancha se alonga e perde saturação nas bordas) e é parcialmente coberta por mão e raquete. Além
+disso, a inovação do filtro mistura erro de medição e erro de modelo (quique, rebatida). Para
+escolher σm, rodamos o V04 take1 (10.991 quadros, CV, σd = 800) com quatro valores e usamos o
+**teste de consistência do filtro**: se Σd e Σm descrevem bem os erros, a inovação r = z − M·x⁻
+tem covariância Σr, logo **E[rᵀr] = tr(Σr)**. A razão E|r|²/E tr(Σr) deve ficar perto de 1.
+Acima de 1, o filtro está "confiante demais" (erros maiores do que ele espera); abaixo de 1,
+está "cauteloso demais".
+
+Primeira medição, com a versão original do ciclo de vida (max-dark 15):
+
+| σm (px) | Quadros medidos | Perdas da trilha | \|r\| mediana | \|r\| p95 | E\|r\|²/tr(Σr) |
+|---|---|---|---|---|---|
+| 0,5 | 14,0% | 208 | 1,1 px | 2,3 px | **1,81** |
+| 1 | 17,2% | 200 | 1,8 px | 4,0 px | **1,39** |
+| 2 | 20,5% | 192 | 2,7 px | 7,0 px | **1,01** |
+| 4 | 25,0% | 178 | 4,9 px | 13,2 px | **0,92** |
+
+Repetida com o ciclo de vida corrigido (troca por bola nova, §7) e max-dark 30 (§9):
+
+| σm (px) | Quadros medidos | Trocas (`nova_trilha`) | Perdas | \|r\| mediana | \|r\| p95 | E\|r\|²/tr(Σr) |
+|---|---|---|---|---|---|---|
+| 0,5 | 25,8% | 561 | 48 | 1,4 px | 2,4 px | **2,08** |
+| 1 | 31,4% | 423 | 45 | 2,3 px | 4,1 px | **1,51** |
+| 2 | 35,6% | 353 | 42 | 3,3 px | 7,2 px | **1,08** |
+| 4 | 40,1% | 291 | 40 | 5,6 px | 13,3 px | **1,03** |
+
+(Os quadros que não são "medidos" incluem os momentos sem bola em cena: entre pontos, bola fora do quadro.)
+
+**Escolha: σm = 2 px** (padrão do `track.py`).
+- O filtro fica **consistente** nas duas versões do ciclo de vida (razão 1,01 e 1,08): a
+  incerteza que ele declara bate com os erros que de fato acontecem no jogo.
+- Com σm igual ao ruído de bancada (0,5 px), o filtro confia demais em cada medição (razão 2),
+  a região de busca fica estreita e a bola real cai fora dela com mais frequência: menos quadros
+  medidos e muito mais trocas de trilha.
+- σm = 4 px também é consistente (1,03) e mede mais quadros, porque a elipse maior segura a bola
+  em mais rebatidas. Mas a elipse com o dobro do tamanho também aceita candidatos mais longe da
+  predição, o que aumenta o risco de associar pele ou raquete. Sem a referência manual (Fase 2)
+  não dá para saber quantos desses quadros a mais são a bola de verdade; por isso ficamos com o
+  menor valor consistente. **Reavaliar 2 × 4 com a anotação manual.**
+
+**Limitações.** A consistência depende do par (σd, σm), e aqui σd ficou fixo em 800. O ganho do
+filtro depende da razão entre os dois (índice de manobra λ = σd·dt²/σm). O σm deve ser conferido
+de novo depois do experimento (ii), que varia σd. A taxa de acerto da associação só poderá ser
+medida com a anotação manual.
+
+## 9. Escolha de max-dark
+`max_dark` é o número máximo de quadros seguidos em que a trilha confirmada segue só com a
+predição antes de ser descartada.
+
+**(a) Teoria: a região de busca cresce, mas devagar.** Sem medição, Σ⁻ = D·Σ·Dᵀ + Σd cresce a
+cada quadro: a incerteza da velocidade passa para a posição (cresce com t) e o Σd acumulado
+cresce com t^1,5. O semi-eixo da elipse (χ² 99%) foi calculado por `src/crescimento_busca.py`
+(figura `output/max_dark/crescimento_busca.png`) e comparado com o quanto uma bola no ar se afasta
+de uma reta pela gravidade, ½·g·t², com g ≈ 1600 a 3700 px/s² na imagem:
+
+| Quadros no escuro | Tempo | Semi-eixo da busca (CV, σd = 800) | Queda ½·g·t² |
+|---|---|---|---|
+| 5 | 0,08 s | 12 px | 6 a 13 px |
+| 10 | 0,17 s | 21 px | 22 a 51 px |
+| 15 | 0,25 s | 32 px | 50 a 116 px |
+| 30 | 0,50 s | 77 px | 200 a 463 px |
+| 40 | 0,67 s | 113 px | 356 a 822 px |
+
+Consequência: com o modelo CV e σd = 800, **uma bola no ar escondida por mais de ~8 a 10 quadros
+sai da elipse de busca**, qualquer que seja o max-dark. Aumentar o max-dark só ajuda quando o
+movimento escondido é quase uniforme (bola rolando, trecho horizontal). Para voos longos, o
+gargalo é o modelo (CA, experimento ii) ou o σd, não o max-dark.
+
+**(b) Bola rolando atrás do anteparo virtual (V03, max-dark 40):** a trilha foi recuperada depois
+de 9, 19 e 27 quadros no escuro (erro médio de 14, 6 e 6 px). Com 40 quadros, a bola parou atrás
+do anteparo e a predição seguiu em frente: trilha perdida. Com o padrão 15, a oclusão de
+19 quadros já perde a trilha.
+
+**(c) Primeira tentativa no jogo real: a trilha fantasma.** No V04 take1 (10.991 quadros, CV,
+σd = 800, σm = 2), com a versão original do ciclo de vida:
+
+| max-dark | Quadros medidos | No escuro | Recuperações | Perdas |
+|---|---|---|---|---|
+| 15 | **20,5%** | 27,6% | 28 | 192 |
+| 30 | 16,9% | 38,5% | 33 | 131 |
+| 40 | 14,0% | 44,7% | 33 | 113 |
+| 60 | 10,6% | 52,4% | 30 | 87 |
+
+Aumentar o max-dark quase não aumentava as recuperações e **reduzia** os quadros medidos. O motivo
+estava no ciclo de vida: enquanto existia uma trilha confirmada, nenhuma tentativa era criada. Se
+a bola tinha ido embora (fim do ponto, novo saque) ou mudado de direção (rebatida, quique) e saído
+da elipse, a trilha "fantasma" bloqueava a aquisição por até max-dark quadros. As recuperações
+depois de mais de 15 quadros tinham saltos de 38 a 120 px entre predição e medição (a bola tem
+~10 px), coerentes com a parte (a).
+
+**(d) Correção: trocar a trilha no escuro por uma bola nova (§7).** Mesmo V04 take1, depois da correção:
+
+| max-dark | Quadros medidos | No escuro | Procurando | Recuperações | Trocas (`nova_trilha`) | Perdas |
+|---|---|---|---|---|---|---|
+| 15 | 35,1% | 17,6% | 43,7% | 32 | 331 | 66 |
+| 30 | 35,6% | 25,4% | 35,5% | 35 | 353 | 42 |
+| 40 | 35,5% | 29,2% | 31,6% | 36 | 362 | 33 |
+| 60 | 35,5% | 34,6% | 26,4% | 36 | 369 | 26 |
+
+- Os quadros medidos passaram de 20,5% para ~35% e **deixaram de depender do max-dark**.
+- Nas trocas (max-dark 40), a trilha antiga ficou no escuro por só 2 quadros (mediana), e a
+  nova nasceu a 25 px da última estimativa (mediana): 218 de 362 trocas a menos de 30 px. Na
+  maior parte das vezes é **a mesma bola depois de uma rebatida ou de um quique**: a predição de
+  velocidade constante segue reto, a bola sai da elipse estreita do regime permanente (~8 a 12 px
+  de semi-eixo) e uma tentativa a reencontra em 3 quadros. Esse é o limite do modelo CV que o
+  experimento (ii) explora. As trocas também são candidatas naturais a **eventos** para o placar
+  (Fase 5).
+- 44 trocas aconteceram a mais de 100 px: bola nova (outro saque) ou distrator. 56 trilhas novas
+  duraram 3 quadros ou menos. Só a referência manual vai dizer quantas foram erradas.
+- No V03 com o anteparo (bola rolando, max-dark 40), não houve troca durante a passagem: o
+  `log.csv` é idêntico ao da versão anterior até o quadro 408 (ou 603), bem depois da passagem
+  (175–267). A trilha continua sendo recuperada depois de cada oclusão, menos na de 40 quadros, em
+  que a bola para atrás do anteparo. As diferenças aparecem só depois, em outros movimentos do
+  clipe.
+
+**Escolha: max-dark = 30 quadros (0,5 s a 60 fps).**
+- Com a correção, um max-dark maior não custa mais quadros medidos: a bola nova não espera.
+- 30 quadros cobrem as oclusões naturais curtas (mão, corpo) e as larguras de ~10, 20 e 30
+  quadros do experimento (iii).
+- Mais do que isso não compensa. Em 30 quadros, o semi-eixo da busca já tem 77 px (~8 diâmetros
+  da bola), e de 30 para 60 houve só 1 recuperação a mais, com salto de 104 px. Pela parte (a),
+  uma bola no ar não está mais dentro da elipse depois de tanto tempo; o que se recupera tão longe
+  é mais provavelmente outra coisa laranja. Além disso, a predição fantasma desenhada no vídeo
+  passa de 25% para 35% dos quadros.
+- No experimento (iii), oclusões com mais de 30 quadros são rodadas com `--max-dark` maior, para
+  mostrar onde a predição falha.
+
+## 10. Validação da implementação
+O enunciado exige que o filtro seja implementado pela equipe. Para mostrar que as equações da §6
+estão certas, `tests/test_kalman.py` roda o nosso filtro e o `cv2.KalmanFilter` lado a lado, com
+as mesmas matrizes, e compara o estado x e a covariância Σ **a cada passo**.
+
+Cenário sintético, escolhido para exercitar os casos difíceis:
+- trajetória parabólica com gravidade (a bola lançada), medida com ruído gaussiano de 4 px;
+- **dt variável** (1, 2 ou 3 quadros a 30 fps), como numa webcam que perde quadros;
+- **20 passos sem medição** (oclusão), em que só a predição roda;
+- 120 passos, nos modelos CV e CA.
+
+A cada passo, D(dt) e Σd(dt) do nosso filtro são copiadas para o OpenCV, que faz `predict()` e,
+quando há medição, `correct()`. Nos passos sem medição, comparamos com `statePre`/`errorCovPre`,
+porque é onde o OpenCV guarda a predição.
+
+Resultado (OpenCV 5.1.0, NumPy 2.5.5):
+
+É **um único cenário** com tudo ao mesmo tempo: 120 passos, dos quais 100 com medição (correção)
+e 20 sem (passos 40 a 59, só predição). As diferenças são o máximo sobre todos os passos e todos
+os elementos:
+
+| Modelo | Estado x (todos os passos) | Só a posição | Σ (relativa) | Passos sem medição: x / Σ |
+|---|---|---|---|---|
+| CV | 2,0 × 10⁻¹¹ (passo 83) | 1,8 × 10⁻¹² px | 2,0 × 10⁻¹³ | 1,4 × 10⁻¹² / 4,6 × 10⁻¹⁶ |
+| CA | 5,5 × 10⁻¹⁰ (passo 97) | 3,3 × 10⁻¹¹ px | 3,4 × 10⁻¹¹ | 3,9 × 10⁻¹¹ / 2,0 × 10⁻¹² |
+
+A maior diferença aparece na velocidade (CV) ou na aceleração (CA), componentes com valores
+grandes (centenas a milhares de px/s ou px/s²), em passos com medição.
+
+As diferenças são da ordem do erro de arredondamento em ponto flutuante (a ordem das operações e
+a forma de inverter Σr são diferentes nas duas implementações), inclusive durante a oclusão, em
+que o erro de uma predição mal feita se acumularia passo a passo.
+
+**O que o teste prova e o que não prova.** Ele prova que predição, ganho, correção e propagação
+da covariância estão implementados corretamente. Como D e Σd são passadas ao OpenCV, o teste não
+verifica essas matrizes: elas se justificam pela dedução das §3 e §5. Também não diz se o modelo
+é *adequado* à bola real; isso é o papel dos experimentos (i)–(iii).

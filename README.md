@@ -23,9 +23,14 @@ python -m venv .venv
 |---|---|
 | `src/kalman.py` | Filtro de Kalman da dupla (modelos de velocidade e de aceleração constante, dt variável, região de busca) |
 | `src/detector.py` | Detector da bola laranja: HSV + morfologia + componentes conectados + centroide |
+| `src/tracker.py` | Ciclo de vida da trilha: confirmação, gating χ² 99%, "no escuro" e troca por uma bola nova |
 | `src/track.py` | Programa principal: captura → detecção → predição → gating → correção → vídeo anotado e `log.csv` |
 | `src/annotate.py` | Anotação manual da bola e dos eventos (quique, rede): a referência dos experimentos |
 | `tests/test_kalman.py` | Confere o nosso filtro contra o `cv2.KalmanFilter` (os resultados devem coincidir) |
+| `tests/test_tracker.py` | Confere o ciclo de vida da trilha com detecções sintéticas |
+| `src/medir_ruido.py` | Mede o ruído do detector (bola parada no V01, rolando no V03) para escolher o Σm |
+| `src/crescimento_busca.py` | Calcula o crescimento da região de busca no escuro (justifica o `--max-dark`) |
+| `relatorio/fundamentacao.md` | Rascunho da Fundamentação Teórica: modelo, escolha de Σm e de max-dark, validação |
 | `Roteiro_Gravacao.md` | Como os clipes foram (e devem ser) gravados |
 | `Plano_de_Trabalho.md` | Fases do trabalho e divisão da dupla |
 
@@ -55,11 +60,12 @@ Principais opções do `track.py`:
 | `--model cv` ou `ca` | `cv` | Velocidade constante ou aceleração constante (gravidade) |
 | `--sigma-proc` | 800 | Ruído de processo Σd: pequeno = filtro "teimoso", grande = "nervoso" |
 | `--sigma-meas` | 2 | Ruído de medição Σm (px) |
-| `--max-dark` | 15 | Máximo de quadros seguidos só com predição |
+| `--max-dark` | 30 | Máximo de quadros seguidos só com predição |
 | `--width` | 960 | Largura de processamento em pixels |
+| `--anteparo` | — | Oclusão virtual `x0,y0,x1,y1` em pixels originais (retângulo cinza antes do detector) |
 | `--no-video` | — | Não grava o vídeo, só o `log.csv` |
 
-Saída em `output/<clipe>_<modelo>_<sigma>/`: `video.mp4` e `log.csv` (uma linha por quadro).
+Saída em `output/<clipe>_<modelo>_<sigma>/` (ou `_ant_<x0>_<y0>_<x1>_<y1>` com `--anteparo`): `video.mp4` e `log.csv` (uma linha por quadro).
 
 ## Cores do vídeo de saída
 
@@ -68,4 +74,5 @@ Saída em `output/<clipe>_<modelo>_<sigma>/`: `video.mp4` e `log.csv` (uma linha
 - **Laranja:** estimativa corrigida e trajetória
 - **Cinza:** candidatos descartados pela região de busca
 
-Uma faixa vermelha embaixo indica que o filtro está "no escuro" (só predição).
+Uma faixa vermelha embaixo indica que o filtro está "no escuro" (só predição). No `log.csv`, o
+status `nova_trilha` marca o quadro em que uma bola nova substituiu a trilha que estava no escuro.

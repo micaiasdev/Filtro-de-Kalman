@@ -30,7 +30,7 @@ Legenda: ✅ pronto · ⚠️ falta ajustar ou escrever · ❌ falta fazer
 | R2 | Captura própria (vídeos públicos só como complemento) | V01–V04 são da dupla. A OSAI é só teste complementar | ✅ | — |
 | R3 | Detector com técnica da disciplina | HSV + abertura/fechamento + centroide (`src/detector.py`) | ✅ código · ⚠️ justificar a faixa HSV | B |
 | R4 | Kalman da dupla: x, D, M, Σd e Σm explícitos e justificados, estado `[px, py, vx, vy]`, validado contra `cv2.KalmanFilter` | `src/kalman.py` + `tests/test_kalman.py` (coincide até 1e-10) | ✅ código · ⚠️ justificativa escrita | A |
-| R5 | Falha de detecção: só predição por N quadros no máximo, depois retoma; região de busca vinda da covariância prevista | `BallTracker` em `src/track.py`, com gating χ² 99% | ✅ · ⚠️ `--max-dark 15` (0,25 s a 60 fps) é pouco para uma oclusão de 30 quadros | A |
+| R5 | Falha de detecção: só predição por N quadros no máximo, depois retoma; região de busca vinda da covariância prevista | `BallTracker` em `src/tracker.py`, com gating χ² 99% e troca por bola nova durante o escuro | ✅ `--max-dark 30` (0,5 s), justificado em `relatorio/fundamentacao.md` | A |
 | R6 | Vídeo: medição azul, predição vermelha, estimativa laranja, trajetória, aviso de "no escuro" | `track.py` desenha tudo | ✅ · ⚠️ o ponto laranja some sobre a bola laranja | B |
 | R7(i) | Trajetória bruta × filtrada | Gráficos + métricas | ❌ | A |
 | R7(ii) | ≥ 3 valores de Σd (teimoso, intermediário, nervoso), discussão elefante × peixinho-dourado | 3 valores de `--sigma-proc` | ❌ | A |
@@ -51,7 +51,7 @@ Pesos da nota: Kalman 30% · integração e falhas 20% · experimentos 30% · cl
 |---|---|---|---|
 | V01 calibração (28 s) | ✅ | Faixa HSV, Σm parado, escala | Bola H 16–20; centroide parado varia 0,1–0,9 px; diâmetro 13–30 px = 40 mm |
 | V02 quiques (3 takes) | ✅ | Atraso no quique (exp. ii), aceleração constante e detecção de quique (Fase 5) | — |
-| V03 rolando (23 s) | ⚠️ **limitado** | Exp. (i) e (ii) | Só **1 passagem limpa** (quadros ~180–330). Como a câmera está na diagonal, o y muda com a perspectiva, então "y constante" não vale. O ruído é medido em relação a uma reta: a bola rola em linha reta, e reta continua reta na imagem. Os voos do V02 completam os dados |
+| V03 rolando (23 s) | ⚠️ **limitado** | Exp. (i) e (ii) | Só **1 passagem limpa**: a bola rola de verdade nos quadros 175–267 (620 → 119 px/s) e quase para até ~330. Como a câmera está na diagonal, "y constante" não vale. O ruído é medido em relação à curva suave da trajetória (0,17 px em relação a uma parábola; 0,87 px em relação a uma reta, por causa da lente). Os voos do V02 completam os dados |
 | V04 pontos (take1, take2, take2(1)) | ✅ | Falhas naturais (mão, corpo), distratores (pele, raquete), vídeo de entrega, placar (Fase 6) | O `take2(1)` **não é** um pedaço do take2: é outro take. Sugestão: renomear para `take3` (o `anotacoes.csv` cita "take2" duas vezes; confirmar qual) |
 | V05 oclusão | ❌ **não será gravado** | Exp. (iii) | Substituído pelo **anteparo virtual**: um retângulo cinza pintado antes do detector, com a mesma passagem sem anteparo como gabarito. Detalhes em `orientacoes.md`, seção 3.1 |
 | V06, V07 | ❌ não serão gravados | — | — |
@@ -106,15 +106,15 @@ Conclusão, divisão de tarefas, revisão cruzada e aula cruzada (seção 6).
 ### Fase 1: pipeline mínimo, sem gravação (≈ 2–3 dias)
 | Tarefa | Dono |
 |---|---|
-| **Anteparo virtual** no `track.py` (`--anteparo x0,y0,x1,y1`): retângulo cinza pintado antes do detector, testado na passagem do V03 | B |
-| Mover `BallTracker` para `src/tracker.py`, para os dois não editarem o mesmo arquivo | A |
+| **Anteparo virtual** no `track.py` (`--anteparo x0,y0,x1,y1`): retângulo cinza pintado antes do detector, testado na passagem do V03 *(código implementado em `pessoa-b/anteparo`; falta testar no V03)* | B |
+| Mover `BallTracker` para `src/tracker.py`, para os dois não editarem o mesmo arquivo ✅ | A |
 | Registrar a faixa HSV (tabela bola × pele × presilha × parede) e salvar imagens intermediárias: quadro, máscara, máscara após a morfologia | B |
 | Justificar "todos os componentes + gating" em vez de "maior componente", mostrando no V04 que o maior seria braço ou raquete | B |
-| Visualização: contorno preto no ponto laranja da estimativa | B |
+| Visualização: contorno preto no ponto laranja da estimativa ✅ | B |
 | Medir o fps com `--width 640` e anotar a máquina | B |
-| Escrever a justificativa de x, D(dt), M, Σd = G·σ²·Gᵀ e Σm = σm²·I, e citar o teste contra o OpenCV | A |
-| Medir o Σm: bola parada (V01) e bola rolando (desvio em relação à reta, na passagem do V03) | A |
-| Aumentar o `--max-dark` (ex.: 40) e justificar pelo crescimento da região de busca | A |
+| Escrever a justificativa de x, D(dt), M, Σd = G·σ²·Gᵀ e Σm = σm²·I, e citar o teste contra o OpenCV ✅ (`relatorio/fundamentacao.md`) | A |
+| Medir o Σm: bola parada (V01) e bola rolando (desvio em relação à reta, na passagem do V03) ✅ σm = 2 px (`src/medir_ruido.py`) | A |
+| Aumentar o `--max-dark` (ex.: 40) e justificar pelo crescimento da região de busca ✅ 30, depois de corrigir a trilha fantasma que bloqueava a bola nova (`src/tracker.py`) | A |
 
 **Pronto quando:** o anteparo virtual funciona e o `track.py` gera o vídeo com as 3 cores e o aviso de "no escuro".
 
