@@ -106,11 +106,11 @@ Conclusão, divisão de tarefas, revisão cruzada e aula cruzada (seção 6).
 ### Fase 1: pipeline mínimo, sem gravação (≈ 2–3 dias)
 | Tarefa | Dono |
 |---|---|
-| **Anteparo virtual** no `track.py` (`--anteparo x0,y0,x1,y1`): retângulo cinza pintado antes do detector, testado na passagem do V03 | B |
+| **Anteparo virtual** no `track.py` (`--anteparo x0,y0,x1,y1`): retângulo cinza pintado antes do detector, testado na passagem do V03 *(código implementado em `pessoa-b/anteparo`; falta testar no V03)* | B |
 | Mover `BallTracker` para `src/tracker.py`, para os dois não editarem o mesmo arquivo | A |
 | Registrar a faixa HSV (tabela bola × pele × presilha × parede) e salvar imagens intermediárias: quadro, máscara, máscara após a morfologia | B |
 | Justificar "todos os componentes + gating" em vez de "maior componente", mostrando no V04 que o maior seria braço ou raquete | B |
-| Visualização: contorno preto no ponto laranja da estimativa | B |
+| Visualização: contorno preto no ponto laranja da estimativa ✅ | B |
 | Medir o fps com `--width 640` e anotar a máquina | B |
 | Escrever a justificativa de x, D(dt), M, Σd = G·σ²·Gᵀ e Σm = σm²·I, e citar o teste contra o OpenCV | A |
 | Medir o Σm: bola parada (V01) e bola rolando (desvio em relação à reta, na passagem do V03) | A |

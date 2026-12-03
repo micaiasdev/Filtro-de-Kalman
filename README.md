@@ -57,9 +57,10 @@ Principais opções do `track.py`:
 | `--sigma-meas` | 2 | Ruído de medição Σm (px) |
 | `--max-dark` | 15 | Máximo de quadros seguidos só com predição |
 | `--width` | 960 | Largura de processamento em pixels |
+| `--anteparo` | — | Oclusão virtual `x0,y0,x1,y1` em pixels originais (retângulo cinza antes do detector) |
 | `--no-video` | — | Não grava o vídeo, só o `log.csv` |
 
-Saída em `output/<clipe>_<modelo>_<sigma>/`: `video.mp4` e `log.csv` (uma linha por quadro).
+Saída em `output/<clipe>_<modelo>_<sigma>/` (ou `_ant_<x0>_<y0>_<x1>_<y1>` com `--anteparo`): `video.mp4` e `log.csv` (uma linha por quadro).
 
 ## Cores do vídeo de saída
 
