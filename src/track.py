@@ -161,6 +161,8 @@ def main():
         dets, _ = detector.detect(small)
         out = tracker.step(dets, dt)
 
+        if out["status"] == "nova_trilha":
+            trail = []                           # outra bola: não liga com a trilha antiga
         if out["est"] is not None:
             trail.append(out["est"])
             trail = trail[-60:]
