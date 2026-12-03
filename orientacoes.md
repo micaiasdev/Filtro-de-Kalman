@@ -64,7 +64,7 @@ experimentos 30% · clareza de relatório, vídeo e código 20%.
 |---|---|---|
 | `src/kalman.py` | Filtro de Kalman da dupla. Modelos `cv` `[px, py, vx, vy]` e `ca` (com aceleração); dt variável; Σd = G·σ²·Gᵀ; gating por Mahalanobis | A |
 | `tests/test_kalman.py` | Compara com o `cv2.KalmanFilter`: coincidem até ~1e-10, inclusive com oclusão | A |
-| `src/track.py`, classe `BallTracker` | Ciclo de vida da trilha: confirma após 3 medições em movimento, segue "no escuro" por até `--max-dark` quadros, gating χ² 99% (9,21) | A |
+| `src/tracker.py`, classe `BallTracker` | Ciclo de vida da trilha: confirma após 3 medições em movimento, segue "no escuro" por até `--max-dark` quadros (padrão 30), gating χ² 99% (9,21); no escuro, uma bola nova confirmada substitui a trilha (`nova_trilha` no log) | A |
 | `src/track.py`, `main()` e `draw()` | Laço captura → detecção → predição → gating → correção; vídeo anotado e `log.csv` | B |
 | `src/detector.py` | `ColorBallDetector`: faixa HSV H 16–24, S ≥ 150, V ≥ 140; remove o laranja parado do primeiro segundo; fechamento/abertura; filtros de área e alongamento; devolve **todos** os candidatos | B |
 | `src/annotate.py` | Anotação manual: clique = bola, `x` = não visível, `k` = quique, `r` = rede | B |
