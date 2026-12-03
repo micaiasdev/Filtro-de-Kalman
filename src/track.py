@@ -1,13 +1,16 @@
 """Rastreamento da bola: captura -> detecção -> predição -> gating -> correção -> visualização.
 
 Uso:
-    python src/track.py VIDEO [--calib config/camera_A.json] [--model cv|ca]
-                              [--sigma-proc 800] [--sigma-meas 2] [--max-dark 15] [--show]
-    python src/track.py 0 --show          # webcam
+    python src/track.py files/V04_pontos_take1_60fps.MOV [--model cv|ca]
+                        [--sigma-proc 800] [--sigma-meas 2] [--max-dark 15] [--width 960] [--show]
+    python src/track.py 0 --show          # webcam (comece com a cena vazia)
+
+Os primeiros 30 quadros (cena vazia) ensinam ao detector o laranja que fica
+parado na cena; depois o vídeo é processado do início.
 
 Saídas em output/<nome>_<modelo>_<sigma>/:
     video.mp4   vídeo com as sobreposições
-    log.csv     uma linha por quadro útil (usado pelos experimentos)
+    log.csv     uma linha por quadro (usado pelos experimentos)
 
 Código de cores (da aula): medição = AZUL, predição = VERMELHO,
 estimativa corrigida = LARANJA. Candidatos descartados pelo gating = cinza.
@@ -20,8 +23,7 @@ import time
 import cv2
 import numpy as np
 
-from court import Court
-from detector import BallDetector, FrameDeduplicator
+from detector import ColorBallDetector
 from kalman import KalmanFilter
 
 BLUE, RED, ORANGE, GRAY = (255, 0, 0), (0, 0, 255), (0, 165, 255), (160, 160, 160)
@@ -46,7 +48,7 @@ class BallTracker:
       velocidade mínima (a bola em jogo se move; ruído parado não).
     - Tentativa que perde uma medição é apagada.
     - Confirmada sem medição segue só com a predição por até `max_dark`
-      quadros úteis; depois disso é descartada e a busca recomeça.
+      quadros; depois disso é descartada e a busca recomeça.
     """
 
     def __init__(self, make_kf, max_dark=15, confirm_hits=3, min_speed=60.0):
@@ -58,7 +60,7 @@ class BallTracker:
         self.tentative = []
 
     def step(self, dets, dt):
-        """Processa um quadro útil. Retorna um dicionário com o que aconteceu."""
+        """Processa um quadro. Retorna um dicionário com o que aconteceu."""
         out = {"status": "procurando", "meas": None, "pred": None, "est": None,
                "rejected": [], "gate": None}
         pts = [(d.x, d.y) for d in dets]
@@ -117,11 +119,9 @@ class BallTracker:
         return out
 
 
-def draw(frame, out, trail, court, scale, info, max_dark):
+def draw(frame, out, trail, info, max_dark):
     for p in out["rejected"]:
         cv2.circle(frame, (int(p[0]), int(p[1])), 3, GRAY, 1)
-    if court is not None and court.H is not None:
-        court.draw(frame, scale=scale)
     if out["gate"] is not None:
         (cx, cy), (a, b), ang = out["gate"]
         if max(a, b) < 4 * frame.shape[0]:
@@ -152,13 +152,12 @@ def draw(frame, out, trail, court, scale, info, max_dark):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video", help="caminho do vídeo ou índice da webcam (0)")
-    ap.add_argument("--calib", help="JSON gerado por calibrate.py")
     ap.add_argument("--model", choices=["cv", "ca"], default="cv")
     ap.add_argument("--sigma-proc", type=float, default=800.0,
                     help="ruído de processo (px/s² no CV, px/s³ no CA)")
     ap.add_argument("--sigma-meas", type=float, default=2.0, help="ruído do detector (px)")
-    ap.add_argument("--max-dark", type=int, default=15, help="máx. de quadros úteis só com predição")
-    ap.add_argument("--width", type=int, default=360, help="largura de processamento (px)")
+    ap.add_argument("--max-dark", type=int, default=15, help="máx. de quadros só com predição")
+    ap.add_argument("--width", type=int, default=960, help="largura de processamento (px)")
     ap.add_argument("--out", default="output")
     ap.add_argument("--show", action="store_true")
     ap.add_argument("--no-video", action="store_true", help="não grava o vídeo (só o log)")
@@ -173,14 +172,21 @@ def main():
     scale = args.width / W0
     size = (args.width, int(round(H0 * scale)))
 
-    court = Court.load(args.calib) if args.calib else Court(
-        {"frame_size": [W0, H0], "court_size_m": [8, 16], "points_img": {}})
-    detector = BallDetector(court.mask(size))
-    dedup = FrameDeduplicator()
+    detector = ColorBallDetector()
+    first = []                                   # os clipes começam com a cena vazia
+    for _ in range(30):
+        ok, fr = cap.read()
+        if not ok:
+            break
+        first.append(cv2.resize(fr, size, interpolation=cv2.INTER_AREA))
+    if first:
+        detector.learn_static(first)
+    if isinstance(src, str):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)      # vídeo gravado: processa desde o início
     tracker = BallTracker(lambda: KalmanFilter(args.model, args.sigma_proc, args.sigma_meas),
                           max_dark=args.max_dark)
 
-    name = "webcam" if isinstance(src, int) else os.path.splitext(os.path.basename(args.video))[0][:12]
+    name = "webcam" if isinstance(src, int) else os.path.splitext(os.path.basename(args.video))[0].replace("(", "_").replace(")", "")
     run_dir = os.path.join(args.out, f"{name}_{args.model}_{int(args.sigma_proc)}")
     os.makedirs(run_dir, exist_ok=True)
     writer = None if args.no_video else cv2.VideoWriter(
@@ -190,20 +196,14 @@ def main():
     log.writerow(["frame", "t", "status", "n_cand", "meas_x", "meas_y", "pred_x", "pred_y",
                   "est_x", "est_y", "vx", "vy", "gate_a", "gate_b", "dark"])
 
-    trail, last_idx, idx, last_vis = [], None, -1, None
-    t0, n_useful = time.perf_counter(), 0
+    trail, idx, dt = [], -1, 1.0 / fps
+    t0, n_frames = time.perf_counter(), 0
     while True:
         ok, frame = cap.read()
         if not ok:
             break
         idx += 1
-        if isinstance(src, str) and dedup.is_duplicate(frame):
-            if writer is not None and last_vis is not None:
-                writer.write(last_vis)                       # repete o quadro anotado
-            continue
-        dt = (idx - last_idx) / fps if last_idx is not None else 1.0 / fps
-        last_idx = idx
-        n_useful += 1
+        n_frames += 1
 
         small = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
         dets, _ = detector.detect(small)
@@ -225,10 +225,9 @@ def main():
                       out["dark"]])
 
         if writer is not None or args.show:
-            proc_fps = n_useful / (time.perf_counter() - t0)
+            proc_fps = n_frames / (time.perf_counter() - t0)
             info = f"{args.model.upper()} sd={args.sigma_proc:g} sm={args.sigma_meas:g}  q{idx}  {proc_fps:.0f} fps"
-            draw(small, out, trail, court, scale, info, args.max_dark)
-            last_vis = small
+            draw(small, out, trail, info, args.max_dark)
             if writer is not None:
                 writer.write(small)
             if args.show:
@@ -242,7 +241,7 @@ def main():
     if writer is not None:
         writer.release()
     cv2.destroyAllWindows()
-    print(f"{n_useful} quadros úteis de {idx + 1} em {elapsed:.1f} s -> {n_useful / elapsed:.1f} fps")
+    print(f"{n_frames} quadros em {elapsed:.1f} s -> {n_frames / elapsed:.1f} fps")
     print(f"Resultados em {run_dir}")
 
 

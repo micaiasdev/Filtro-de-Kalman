@@ -12,9 +12,9 @@ Modelos disponíveis:
 
 A medição é sempre só a posição z = [px, py]^T, vinda do detector.
 
-O intervalo de tempo dt (em segundos) é passado a cada predição porque os
-vídeos têm quadros duplicados: depois de descartá-los, o tempo entre dois
-quadros úteis varia (1/30 s, 2/30 s, ...). D e Σd são recalculados com o dt real.
+O intervalo de tempo dt (em segundos) é passado a cada predição: assim o
+mesmo filtro serve para os nossos clipes (60 fps), para a base OSAI (120 fps)
+e para uma webcam com taxa irregular. D e Σd são recalculados com o dt real.
 """
 import numpy as np
 

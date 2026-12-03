@@ -33,7 +33,7 @@ def run(model):
 
     worst = 0.0
     for k in range(120):
-        dt = rng.choice([1, 2, 3]) / 30.0            # quadros duplicados -> dt variável
+        dt = rng.choice([1, 2, 3]) / 30.0            # dt variável (quadros perdidos, webcam irregular)
         p = p + v * dt + 0.5 * g * dt * dt
         v = v + g * dt
         z = p + rng.normal(0, 4, 2)
