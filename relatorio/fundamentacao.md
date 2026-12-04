@@ -130,6 +130,10 @@ Ciclo de vida (`src/tracker.py`):
   de busca continuam gerando trilhas tentativas. Se uma delas for confirmada (as mesmas 3 medições
   em movimento), ela substitui a trilha no escuro (status `nova_trilha` no log).
 
+**Conferido com a anotação manual** (`resultados.md`, seção "Referência manual"): no V02 e nas
+2 jogadas anotadas do V04, as 89 trilhas novas (σm = 2) nasceram na bola, e em nenhum quadro a
+trilha mediu outro objeto ou mediu algo com a bola invisível.
+
 ## 8. Escolha de σm
 σm é o desvio-padrão do erro do centroide. Medimos em duas etapas (script `src/medir_ruido.py`,
 tabela em `output/ruido/ruido_960.csv`, valores a 960 px de largura).
@@ -192,13 +196,43 @@ Repetida com o ciclo de vida corrigido (troca por bola nova, §7) e max-dark 30 
 - σm = 4 px também é consistente (1,03) e mede mais quadros, porque a elipse maior segura a bola
   em mais rebatidas. Mas a elipse com o dobro do tamanho também aceita candidatos mais longe da
   predição, o que aumenta o risco de associar pele ou raquete. Sem a referência manual (Fase 2)
-  não dá para saber quantos desses quadros a mais são a bola de verdade; por isso ficamos com o
-  menor valor consistente. **Reavaliar 2 × 4 com a anotação manual.**
+  não dava para saber quantos desses quadros a mais eram a bola de verdade; por isso ficamos com o
+  menor valor consistente e deixamos 2 × 4 para reavaliar com a anotação manual.
+
+**Reavaliação com a anotação manual** (`resultados.md`, seção "Referência manual"). Nas 2 jogadas
+anotadas do V04 take2 (345 quadros com a bola visível):
+
+| σm (px) | Raio da busca (regime permanente) | A trilha mediu a bola | Mediu outro objeto | No escuro com a bola no detector | Erro da estimativa: mediana / p90 |
+|---|---|---|---|---|---|
+| 1 | 4 px | 61% | 0 | 118 quadros | 1,9 / 3,4 px |
+| **2** | **8 px** | **73%** | **0** | **79 quadros** | **2,4 / 5,0 px** |
+| 4 | 14 px | 79% | 0 | 60 quadros | 3,4 / 7,8 px |
+| 8 | 27 px | 85% | 0 | 40 quadros | 4,8 / 16,1 px |
+
+(Raio: semi-eixo maior da elipse χ² 99% com a bola medida a cada quadro, `crescimento_busca.py`.
+Erro nos 121 quadros em que os quatro σm mediram a bola; a medição crua do detector erra
+1,2 / 2,2 px nesses quadros.)
+
+- **O risco não apareceu.** Com nenhum σm a trilha mediu outro objeto, e todas as trilhas novas
+  nasceram na bola, mesmo com o raio da busca indo de 8 para 27 px. Nessas jogadas, nenhum
+  distrator chegou tão perto da predição.
+- **A cobertura a mais vem só da região de busca.** Os quadros em que o detector tinha a bola,
+  mas ela estava fora da elipse, caem de 79 para 60 e 40; os quadros em que o detector não viu a
+  bola ficam em 12 com qualquer σm. Ou seja, o σm maior compensa a bola que muda de direção
+  (quique, rebatida) e que o modelo CV não prevê, e não o ruído do detector.
+- **O custo aparece na precisão.** O σm também entra no ganho: com σm maior, o filtro confia
+  mais na predição do CV, que atrasa quando a bola acelera (o atraso de velocidade do
+  experimento (iii), §9). De 2 para 4, a trilha mede 5,5 pontos percentuais a mais dos quadros
+  com a bola visível, mas o p90 do erro vai de 5,0 para 7,8 px.
+- **Decisão: σm = 2 fica até o experimento (ii).** Usar o σm para compensar a mudança de direção
+  é tratar um erro do modelo como se fosse ruído de medição. O experimento (ii) testa o remédio
+  direto (modelo CA e σd maior), e o σm será reavaliado junto, porque o ganho depende do par
+  (σd, σm).
 
 **Limitações.** A consistência depende do par (σd, σm), e aqui σd ficou fixo em 800. O ganho do
 filtro depende da razão entre os dois (índice de manobra λ = σd·dt²/σm). O σm deve ser conferido
-de novo depois do experimento (ii), que varia σd. A taxa de acerto da associação só poderá ser
-medida com a anotação manual.
+de novo depois do experimento (ii), que varia σd. A anotação cobre só 2 jogadas de um take do
+V04 (~18 s): "nenhum distrator" vale para essas jogadas.
 
 ## 9. Escolha de max-dark
 `max_dark` é o número máximo de quadros seguidos em que a trilha confirmada segue só com a
