@@ -223,6 +223,15 @@ sai da elipse de busca**, qualquer que seja o max-dark. Aumentar o max-dark só 
 movimento escondido é quase uniforme (bola rolando, trecho horizontal). Para voos longos, o
 gargalo é o modelo (CA, experimento ii) ou o σd, não o max-dark.
 
+**Correção depois do experimento (iii)** (`resultados.md`): a conta acima considera só a
+gravidade (½·g·t²) e supõe que o filtro conhecia a velocidade certa no início da oclusão. Não
+conhece: um filtro CV que segue uma bola acelerada fica, em regime permanente, com a velocidade
+**atrasada** em relação à real. Para a gravidade medida no V02 (1881 px/s²), esse atraso é de
+118 px/s (simulação com o nosso filtro, σd = 800, σm = 2), proporcional à aceleração. O erro da
+predição é e0 + δv·t − ½·a·t², e o termo δv·t é tão grande quanto o da gravidade nos primeiros
+quadros. Na prática, uma bola em voo escondida por mais de **~3 a 4 quadros** já sai da região
+de busca.
+
 **(b) Bola rolando atrás do anteparo virtual (V03, max-dark 40):** a trilha foi recuperada depois
 de 9, 19 e 27 quadros no escuro (erro médio de 14, 6 e 6 px). Com 40 quadros, a bola parou atrás
 do anteparo e a predição seguiu em frente: trilha perdida. Com o padrão 15, a oclusão de

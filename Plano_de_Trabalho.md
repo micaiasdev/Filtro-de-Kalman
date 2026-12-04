@@ -125,7 +125,7 @@ Conclusão, divisão de tarefas, revisão cruzada e aula cruzada (seção 6).
 | `src/experimentos.py`: lê os `log.csv` e as anotações e gera gráficos e tabelas em `output/experimentos/` | A |
 | **(i)** x(t) e y(t) bruto × filtrado; erro médio × referência; variância em torno da reta (bola rolando) | A |
 | **(ii)** 3 valores de `--sigma-proc` (ex.: 100, 800, 5000): variância, erro, atraso em quadros e comportamento no quique (V02) | A |
-| **(iii)** Anteparo virtual com larguras que escondem a bola por ~10, 20, 30 e mais de 30 quadros (V03, V02 e V04): erro da predição, quadros recuperados, se reencontrou a bola e em quantos quadros; mostrar onde falha (oclusão longa, quique atrás do anteparo). Complementar com as oclusões naturais do V04 | A |
+| **(iii)** Anteparo virtual com larguras que escondem a bola por ~10, 20, 30 e mais de 30 quadros (V03, V02 e V04): erro da predição, quadros recuperados, se reencontrou a bola e em quantos quadros; mostrar onde falha (oclusão longa, quique atrás do anteparo). Complementar com as oclusões naturais do V04 ✅ sem a referência manual (`src/experimentos.py oclusao`, `relatorio/resultados.md`); falta conferir o V04 com a anotação | A |
 
 **Pronto quando:** `output/experimentos/` responde (i), (ii) e (iii) com números.
 

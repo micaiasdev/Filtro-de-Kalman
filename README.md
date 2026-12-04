@@ -30,7 +30,9 @@ python -m venv .venv
 | `tests/test_tracker.py` | Confere o ciclo de vida da trilha com detecções sintéticas |
 | `src/medir_ruido.py` | Mede o ruído do detector (bola parada no V01, rolando no V03) para escolher o Σm |
 | `src/crescimento_busca.py` | Calcula o crescimento da região de busca no escuro (justifica o `--max-dark`) |
+| `src/experimentos.py` | Experimentos da Fase 2 (`oclusao`: anteparo virtual no V03 e V02 e falhas naturais do V04); saída em `output/experimentos/` |
 | `relatorio/fundamentacao.md` | Rascunho da Fundamentação Teórica: modelo, escolha de Σm e de max-dark, validação |
+| `relatorio/resultados.md` | Rascunho dos Resultados e Discussão (figuras em `relatorio/figuras/`) |
 | `Roteiro_Gravacao.md` | Como os clipes foram (e devem ser) gravados |
 | `Plano_de_Trabalho.md` | Fases do trabalho e divisão da dupla |
 
