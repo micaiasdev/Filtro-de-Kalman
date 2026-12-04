@@ -2,6 +2,7 @@
 
 Uso:
     python src/experimentos.py oclusao [--refazer]
+    python src/experimentos.py anotacao [--refazer]
 
 (iii) Oclusão proposital com o anteparo virtual
 ------------------------------------------------
@@ -40,14 +41,35 @@ Quadros escondidos: o detector, rodando no quadro com o anteparo pintado
 exatamente como o track.py pinta, não encontra a bola perto da referência.
 O anteparo de cada caso é dimensionado automaticamente para esconder o número
 de quadros desejado.
+
+Referência manual (anotação da Pessoa B, src/annotate.py)
+---------------------------------------------------------
+A anotação também é uma medição, com erro próprio. Se o erro do clique e o do
+filtro são independentes, os quadrados se somam (erro medido² = erro real² +
+erro do clique²): a anotação só serve de "verdade" para erros bem maiores que
+o do clique. Por isso ela é conferida antes de ser usada:
+    1. mesmo quadro: o annotate.py pula para o quadro (busca no vídeo) e o
+       track.py lê em sequência; a anotação deslocada de -3 a +3 quadros deve
+       bater melhor com o detector no deslocamento 0;
+    2. precisão: diferença anotação - detector (viés e espalhamento) e, no V03,
+       o tremor do clique de quadro a quadro (2ª diferença, como no Σm);
+    3. anotações suspeitas, conferidas na imagem (ANOT_ERRADA, ANOT_AMBIGUA).
+Depois, com σm = 1, 2, 4 e 8, cada quadro anotado vira uma categoria: a trilha
+mediu a bola ou outro objeto; ficou no escuro com a bola detectada (fora da
+região de busca) ou não detectada; não tinha trilha; ou mediu algo com a bola
+invisível. Também: se cada trilha nova nasce na bola, o erro da medição e da
+estimativa nos quadros em que todos os σm mediram a bola, o experimento (iii)
+refeito contra a anotação e os quiques/rede anotados x quebras da trilha.
 """
 import argparse
 import csv
 import glob
 import os
+import pickle
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -58,6 +80,7 @@ import numpy as np  # noqa: E402
 
 from detector import ColorBallDetector  # noqa: E402
 from kalman import KalmanFilter  # noqa: E402
+from medir_ruido import detect_all  # noqa: E402
 from track import ANTEPARO_COLOR, scale_rect  # noqa: E402
 
 SRC = os.path.dirname(os.path.abspath(__file__))
@@ -74,7 +97,8 @@ V04 = {"take1": "files/V04_pontos_take1_60fps.MOV",
        "take3": "files/V04_pontos_take2_60fps(1).MOV"}
 
 # ---- (iii-a) V03: a bola rola da direita para a esquerda, desacelerando de ~430 para
-# ~130 px/s entre os quadros 180 e 267, e para de repente no quadro ~268.
+# ~130 px/s entre os quadros 180 e 267, e para no quadro ~268 ao bater na rede
+# (evento "rede" no q269 da anotação).
 V03_TRECHO = (190, 340)
 V03_INICIO = 200            # bola a ~300 px/s, trilha confirmada há ~20 quadros
 CASOS_V03 = [("v03_10", 10, 30), ("v03_20", 20, 30), ("v03_30", 30, 30),
@@ -88,6 +112,29 @@ V02_SUBIDA = 406            # início da oclusão curta, com a bola subindo ráp
 CASOS_V02_VOO = [("v02_subida_4", V02_SUBIDA, 4, "start"), ("v02_apice_8", V02_APICE, 8, "center"),
                  ("v02_apice_12", V02_APICE, 12, "center"), ("v02_apice_16", V02_APICE, 16, "center")]
 V02_QUIQUE = 401            # quadro em que a bola toca a mesa
+
+# ---- referência manual: um CSV do annotate.py por vídeo (coordenadas da resolução original)
+ANOT = {"V03": (V03, "anotacoes/V03_rolando_take1_60fps.csv"),
+        "V02": (V02, "anotacoes/V02_quiques_take2_60fps.csv"),
+        "V04": (V04["take2"], "anotacoes/V04_pontos_take2_60fps.csv")}
+# Quadros deixados fora das métricas, todos conferidos na imagem (anotacao/suspeitas_*.png):
+ANOT_ERRADA = {"V02": set(range(532, 559)),   # cliques a 25–117 px da bola (q532–552); bola à vista marcada invisível (q554–558)
+               "V04": {11114, 11495}}         # bola à vista no ar (borrada), marcada invisível
+ANOT_AMBIGUA = {"V04": {327, 591, 594, 597, 11000, 11003, 11006, 11009, 11012, 11321, 11324}}  # bola na raquete,
+                                              # na mão ou saindo do quadro, marcada invisível (o detector a vê em parte)
+ANOT_CONFERIDA = {"V04": {11126, 11294, 11297}}  # suspeitas que estão certas: bola borrada, o clique numa ponta
+                                              # do rastro fica a 5–10 px do centroide da mancha
+SIGMAS_M = (1, 2, 4, 8)
+R_BOLA = 10.0               # px (~1 diâmetro a 960): a medição "está na bola" se fica a até R_BOLA da anotação
+V03_ROLANDO = (180, 267)    # trecho anotado com a bola rolando (tremor do clique)
+CATS = [("na_bola", "trilha mediu a bola"), ("escuro_detectada", "no escuro, o detector viu a bola"),
+        ("escuro_nao_detectada", "no escuro, o detector não viu a bola"), ("sem_trilha", "sem trilha confirmada"),
+        ("outro_objeto", "trilha mediu outro objeto"),
+        ("falso", "bola invisível, trilha mediu algo"), ("vazio", "bola invisível, trilha não mediu")]
+FIGS_ANOTACAO = ["categorias.png", "sigma_m.png"]
+# cores das figuras novas: paleta categórica validada (ordem fixa) e tinta/grade recessivas
+SERIE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
+INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
 
 # ============================================================== utilidades
@@ -559,14 +606,476 @@ def exp_oclusao(refazer):
     print(f"\nTabelas e figuras em {out} (as do relatório também em {FIG_RELATORIO})")
 
 
+# ============================================================== referência manual
+def video_width(video):
+    cap = cv2.VideoCapture(video)
+    w = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
+    cap.release()
+    if not w:
+        raise SystemExit(f"Não consegui abrir {video}")
+    return w
+
+
+def load_anot(path, src_w):
+    """CSV do annotate.py -> {quadro: (visível, x, y, evento)} na largura de trabalho. O resize do
+    track.py leva o centro do pixel i da imagem original para (i + 0,5)·s − 0,5."""
+    s, out = WIDTH / src_w, {}
+    with open(path, newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            vis = r["visible"] == "1" and r["x"] != ""
+            x = (float(r["x"]) + 0.5) * s - 0.5 if vis else np.nan
+            y = (float(r["y"]) + 0.5) * s - 0.5 if vis else np.nan
+            out[int(r["frame"])] = (vis, x, y, r["event"])
+    return out
+
+
+def detections(video, cache, refazer):
+    """Candidatos do detector em todos os quadros (igual ao track.py), guardados em cache."""
+    if os.path.exists(cache) and not refazer:
+        with open(cache, "rb") as f:
+            return pickle.load(f)
+    dets = detect_all(video, WIDTH)
+    with open(cache, "wb") as f:
+        pickle.dump(dets, f)
+    return dets
+
+
+def nearest(cands, x, y):
+    """Candidato (x, y, área) mais perto de (x, y) e a distância (inf se não há candidato)."""
+    if not cands:
+        return None, np.inf
+    c = min(cands, key=lambda c: (c[0] - x) ** 2 + (c[1] - y) ** 2)
+    return c, float(np.hypot(c[0] - x, c[1] - y))
+
+
+def segments(frames, gap=3):
+    """Trechos anotados: quadros separados por no máximo `gap` quadros."""
+    out = []
+    for k in sorted(frames):
+        if out and k - out[-1][1] <= gap:
+            out[-1][1] = k
+        else:
+            out.append([k, k])
+    return out
+
+
+def check_anot(ann, dets, rolling=None):
+    """Conferência da anotação contra o detector: defasagem de quadros, viés e espalhamento e,
+    num trecho de bola rolando, o tremor do clique de quadro a quadro (std(Δ²)/√6)."""
+    vis = [(k, a[1], a[2]) for k, a in sorted(ann.items()) if a[0]]
+    res = {}
+    for o in range(-3, 4):
+        d = np.array([nearest(dets[k + o], x, y)[1] if 0 <= k + o < len(dets) else np.inf for k, x, y in vis])
+        res[f"defasagem_{o:+d}"] = float(np.median(d[np.isfinite(d)]))
+    rows = []
+    for k, x, y in vis:
+        c, d = nearest(dets[k], x, y)
+        if d <= 5:                                   # mais longe que isso, a bola não foi detectada
+            rows.append((x - c[0], y - c[1], 2 * np.sqrt(c[2] / np.pi)))
+    R = np.array(rows)
+    dist = np.hypot(R[:, 0], R[:, 1])
+    res.update(pares=len(R), mediana=float(np.median(dist)), rms=float(np.sqrt(np.mean(dist ** 2))),
+               p95=float(np.percentile(dist, 95)), vies_x=float(R[:, 0].mean()), vies_y=float(R[:, 1].mean()),
+               diametro=float(np.median(R[:, 2])))
+    if rolling:
+        ks = range(rolling[0], rolling[1] + 1)
+        A = np.array([ann[k][1:3] for k in ks])
+        D = np.array([nearest(dets[k], *ann[k][1:3])[0][:2] for k in ks])
+        d2 = lambda Z, j: float(np.std(Z[2:, j] - 2 * Z[1:-1, j] + Z[:-2, j]) / np.sqrt(6))  # noqa: E731
+        res.update(tremor_x=d2(A, 0), tremor_y=d2(A, 1), tremor_det_x=d2(D, 0), tremor_det_y=d2(D, 1))
+    return res
+
+
+def classify(log, ann, dets):
+    """Categoria (CATS) de cada quadro anotado numa rodada do track.py."""
+    cat = {}
+    for k, (vis, x, y, _) in ann.items():
+        st = log["status"][k]
+        measured = st in ("medido", "nova_trilha")
+        if not vis:
+            cat[k] = "falso" if measured else "vazio"
+        elif measured:
+            near = np.hypot(log["meas_x"][k] - x, log["meas_y"][k] - y) <= R_BOLA
+            cat[k] = "na_bola" if near else "outro_objeto"
+        elif st == "no_escuro":
+            cat[k] = "escuro_detectada" if nearest(dets[k], x, y)[1] <= R_BOLA else "escuro_nao_detectada"
+        else:
+            cat[k] = "sem_trilha"
+    return cat
+
+
+def anot_at(ann, k):
+    """Posição anotada no quadro k ou, se ele não foi anotado, interpolada entre os quadros
+    anotados vizinhos (a até 3 quadros). None se a bola está invisível ou não há vizinhos."""
+    if k in ann:
+        return ann[k][1:3] if ann[k][0] else None
+    prv = max((j for j in ann if k - 3 <= j < k), default=None)
+    nxt = min((j for j in ann if k < j <= k + 3), default=None)
+    if prv is None or nxt is None or not (ann[prv][0] and ann[nxt][0]):
+        return None
+    w = (k - prv) / (nxt - prv)
+    return (1 - w) * ann[prv][1] + w * ann[nxt][1], (1 - w) * ann[prv][2] + w * ann[nxt][2]
+
+
+def swaps(log, ann, dets):
+    """Cada nova_trilha dentro de um trecho anotado: a trilha nova nasceu na mancha da bola? O
+    ponto que a confirmou (meas no quadro da troca) tem de ser o candidato do detector mais perto
+    da posição anotada, a até 2·R_BOLA dela. (Uma distância fixa falharia nas rebatidas: a
+    interpolação entre quadros anotados corta a curva quando a bola inverte a direção.)"""
+    out = []
+    for a, b in segments(ann):
+        for k in range(a, b + 1):
+            if log["status"][k] != "nova_trilha":
+                continue
+            ref = anot_at(ann, k)
+            if ref is None:
+                out.append((k, "bola invisível"))
+                continue
+            c, d = nearest(dets[k], *ref)
+            same = c is not None and np.hypot(c[0] - log["meas_x"][k], c[1] - log["meas_y"][k]) < 0.05
+            out.append((k, "na bola" if same and d <= 2 * R_BOLA else "fora da bola"))
+    return out
+
+
+def accuracy_common(logs, cats, ann):
+    """Erro da medição e da estimativa contra a anotação nos quadros em que TODOS os σm mediram a
+    bola com a trilha já estabelecida (fora do quadro de confirmação)."""
+    ks = set.intersection(*({k for k, c in cats[sm].items() if c == "na_bola"} for sm in SIGMAS_M))
+    ks = sorted(k for k in ks if all(logs[sm]["status"][k] == logs[sm]["status"][k - 1] == "medido"
+                                     for sm in SIGMAS_M))
+    ax, ay = np.array([ann[k][1] for k in ks]), np.array([ann[k][2] for k in ks])
+    res = {}
+    for sm in SIGMAS_M:
+        L = logs[sm]
+        em = np.hypot(L["meas_x"][ks] - ax, L["meas_y"][ks] - ay)
+        ee = np.hypot(L["est_x"][ks] - ax, L["est_y"][ks] - ay)
+        res[sm] = dict(quadros=len(ks), med_medicao=float(np.median(em)), p90_medicao=float(np.percentile(em, 90)),
+                       med_estimativa=float(np.median(ee)), p90_estimativa=float(np.percentile(ee, 90)))
+    return res
+
+
+def events_vs_breaks(log, ann):
+    """Quiques/rede anotados x quebras da trilha (nova_trilha): quantos eventos têm uma quebra
+    entre −3 e +4 quadros, e quantas quebras dos trechos anotados ficam longe (> 4) de um evento."""
+    ev = sorted(k for k, a in ann.items() if a[3])
+    breaks = [k for a, b in segments(ann) for k in range(a, b + 1) if log["status"][k] == "nova_trilha"]
+    kinds = Counter(ann[q][3] for q in ev)
+    return dict(quiques=kinds.get("quique", 0), redes=kinds.get("rede", 0), eventos=len(ev),
+                eventos_com_quebra=sum(any(log["status"][i] == "nova_trilha" for i in range(q - 3, q + 5))
+                                       for q in ev),
+                quebras=len(breaks), quebras_longe=sum(1 for k in breaks if not ev or min(abs(k - q) for q in ev) > 4))
+
+
+def suspicious(raw, dets, logs):
+    """Anotações a conferir na imagem: bola visível, mas o candidato mais perto está a mais de
+    5 px; ou bola marcada invisível num quadro em que a trilha de algum σm mediu algo."""
+    out = []
+    for k, (vis, x, y, _) in sorted(raw.items()):
+        if vis:
+            if 5 < nearest(dets[k], x, y)[1] < np.inf:
+                out.append(k)
+        elif any(logs[sm]["status"][k] in ("medido", "nova_trilha") for sm in SIGMAS_M):
+            out.append(k)
+    return out
+
+
+def oclusao_manual(ann, dets, cases, trecho):
+    """Experimento (iii) refeito com a referência manual: nos quadros só com predição de cada
+    caso, o erro contra a anotação x contra o detector no vídeo sem anteparo."""
+    rows = []
+    for cid in cases:
+        logs = glob.glob(os.path.join(OUT, "oclusao", "runs", cid, "*", "log.csv"))
+        if not logs:
+            continue
+        log, ea, ed = load_log(logs[0]), [], []
+        for k in range(trecho[0], trecho[1] + 1):
+            if log["status"][k] != "no_escuro" or k not in ann or not ann[k][0]:
+                continue
+            c, d = nearest(dets[k], *ann[k][1:3])
+            if d > 5:
+                continue
+            ex, ey = log["est_x"][k], log["est_y"][k]
+            ea.append(np.hypot(ex - ann[k][1], ey - ann[k][2]))
+            ed.append(np.hypot(ex - c[0], ey - c[1]))
+        if ea:
+            ea, ed = np.array(ea), np.array(ed)
+            rows.append(dict(caso=cid, quadros=len(ea), media_anotacao=ea.mean(), media_detector=ed.mean(),
+                             max_anotacao=ea.max(), max_detector=ed.max(), dif_max=np.max(np.abs(ea - ed))))
+    return rows
+
+
+def style(ax):
+    """Grade e eixos recessivos: linhas finas e claras, sem moldura em cima e à direita."""
+    ax.grid(color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    for s in ("left", "bottom"):
+        ax.spines[s].set_color(AXIS)
+    ax.tick_params(colors=AXIS, labelcolor=INK2)
+    ax.xaxis.label.set_color(INK2)
+    ax.yaxis.label.set_color(INK2)
+    ax.title.set_color(INK)
+
+
+def fig_categorias(cats, path, sm=2):
+    """Barras 100% empilhadas: para onde vão os quadros com a bola visível, por vídeo."""
+    keys = ["na_bola", "escuro_detectada", "escuro_nao_detectada", "sem_trilha", "outro_objeto"]
+    names, drawn = dict(CATS), set()
+    fig, ax = plt.subplots(figsize=(8, 2.8))
+    for i, v in enumerate(cats):
+        cnt = Counter(cats[v][sm].values())
+        n, left = sum(cnt[c] for c in keys), 0.0
+        for c, color in zip(keys, SERIE):
+            pct = 100 * cnt[c] / n
+            if pct == 0:
+                continue
+            ax.barh(i, pct, left=left, height=0.56, color=color, edgecolor="white", linewidth=1.5,
+                    label=None if c in drawn else names[c])
+            drawn.add(c)
+            if pct >= 7:                             # rótulo só onde cabe
+                ax.text(left + pct / 2, i, f"{pct:.0f}%", ha="center", va="center", fontsize=8,
+                        color="#0b0b0b" if color == SERIE[3] else "white")
+            left += pct
+        ax.text(101.5, i, f"{n} quadros", va="center", fontsize=8, color=INK2, clip_on=False)
+    ax.set_yticks(range(len(cats)), list(cats))
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("% dos quadros anotados com a bola visível")
+    ax.set_title(f"Para onde vão os quadros com a bola visível (σm = {sm})", fontsize=10, loc="left")
+    style(ax)
+    ax.grid(False, axis="y")
+    ax.tick_params(axis="y", length=0, labelcolor=INK)
+    ax.legend(fontsize=7.5, ncol=2, loc="upper left", bbox_to_anchor=(0, -0.3), frameon=False)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def fig_sigma(cov, acc, path):
+    """σm: quadros medidos na bola e erro da estimativa, em dois painéis (cada um com o seu eixo)."""
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(10, 3.9))
+    xs = np.array(SIGMAS_M, float)
+    for v, color in zip(cov, SERIE):
+        a1.plot(xs, [cov[v][sm] for sm in SIGMAS_M], "-o", color=color, lw=2, ms=6, label=v)
+        a1.annotate(v, (xs[-1], cov[v][SIGMAS_M[-1]]), xytext=(7, 0), textcoords="offset points",
+                    va="center", fontsize=8, color=INK)
+        a2.plot(xs, [acc[v][sm]["med_estimativa"] for sm in SIGMAS_M], "-o", color=color, lw=2, ms=6,
+                label=f"{v}: mediana")
+        a2.plot(xs, [acc[v][sm]["p90_estimativa"] for sm in SIGMAS_M], "-o", color=color, lw=1, ms=6,
+                mfc="white", label=f"{v}: p90")
+    raw = np.mean([acc[v][SIGMAS_M[0]]["med_medicao"] for v in acc])
+    a2.set_ylim(0, None)
+    a2.axhline(raw, color=INK2, lw=1)
+    a2.annotate(f"medição crua do detector (mediana ≈ {raw:.1f} px)".replace(".", ","), (xs[0], raw),
+                xytext=(0, -3), textcoords="offset points", va="top", fontsize=7.5, color=INK2)
+    for ax in (a1, a2):
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(xs, [f"{s:g}" for s in xs])
+        ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+        ax.set_xlabel("σm (px)")
+        style(ax)
+    a1.set_xlim(xs[0] / 1.25, xs[-1] * 1.6)
+    a1.set_ylabel("% dos quadros com a bola visível")
+    a1.set_title("A trilha mediu a bola", fontsize=10, loc="left")
+    a2.set_ylabel("erro contra a anotação (px, largura 960)")
+    a2.set_title("Erro da estimativa (quadros em que todos os σm mediram)", fontsize=10, loc="left")
+    a1.legend(fontsize=7.5, frameon=False, loc="lower right")
+    a2.legend(fontsize=7.5, frameon=False, ncol=2, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def fig_suspeitas(video, frames, raw, dets, log, notes, path, half=60, zoom=2, cols=6):
+    """Mosaico de recortes para conferir anotações. Verde: clique da anotação; azul: medição da
+    trilha; laranja: estimativa (σm = 2); cinza: candidatos do detector."""
+    want, tiles, k = set(frames), {}, -1
+    cap = cv2.VideoCapture(video)
+    w0, h0 = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    size = (WIDTH, int(round(h0 * WIDTH / w0)))
+    while want:
+        ok, fr = cap.read()
+        if not ok:
+            break
+        k += 1
+        if k not in want:
+            continue
+        want.discard(k)
+        img = cv2.resize(fr, size, interpolation=cv2.INTER_AREA)
+        vis, xa, ya, _ = raw[k]
+        pts = ([(xa, ya)] if vis else []) + [(log[p + "_x"][k], log[p + "_y"][k]) for p in ("meas", "est")
+                                             if not np.isnan(log[p + "_x"][k])]
+        cx, cy = np.mean(pts, axis=0) if pts else (dets[k][0][:2] if dets[k] else (size[0] / 2, size[1] / 2))
+        x0 = int(np.clip(cx - half, 0, size[0] - 2 * half))
+        y0 = int(np.clip(cy - half, 0, size[1] - 2 * half))
+        crop = cv2.resize(img[y0:y0 + 2 * half, x0:x0 + 2 * half], None, fx=zoom, fy=zoom,
+                          interpolation=cv2.INTER_CUBIC)
+        P = lambda x, y: (int(round((x - x0) * zoom)), int(round((y - y0) * zoom)))  # noqa: E731
+        for c in dets[k]:
+            cv2.circle(crop, P(c[0], c[1]), 5, (160, 160, 160), 1, cv2.LINE_AA)
+        if not np.isnan(log["est_x"][k]):
+            cv2.circle(crop, P(log["est_x"][k], log["est_y"][k]), 8, (48, 114, 244), 2, cv2.LINE_AA)
+        if not np.isnan(log["meas_x"][k]):
+            cv2.drawMarker(crop, P(log["meas_x"][k], log["meas_y"][k]), (224, 125, 37), cv2.MARKER_CROSS, 18, 2,
+                           cv2.LINE_AA)
+        if vis:
+            cv2.drawMarker(crop, P(xa, ya), (0, 170, 0), cv2.MARKER_TILTED_CROSS, 18, 2, cv2.LINE_AA)
+        tag = f"q{k} anot:{'vis' if vis else 'invis'} {log['status'][k]} {notes.get(k, '')}"
+        cv2.rectangle(crop, (0, 0), (crop.shape[1], 18), (0, 0, 0), -1)
+        cv2.putText(crop, tag, (4, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 255, 255), 1, cv2.LINE_AA)
+        tiles[k] = crop
+    cap.release()
+    tiles = [tiles[k] for k in sorted(tiles)]
+    blank = np.zeros_like(tiles[0])
+    tiles += [blank] * (-len(tiles) % cols)
+    cv2.imwrite(path, np.vstack([np.hstack(tiles[i:i + cols]) for i in range(0, len(tiles), cols)]))
+
+
+def exp_anotacao(refazer):
+    out = os.path.join(OUT, "anotacao")
+    runs = os.path.join(out, "runs")
+    os.makedirs(runs, exist_ok=True)
+    pool = ThreadPoolExecutor(max_workers=6)
+    f_det = {v: pool.submit(detections, video, os.path.join(out, f"det_{v}.pkl"), refazer)
+             for v, (video, _) in ANOT.items()}
+    f_log = {(v, sm): pool.submit(run_track, video, os.path.join(runs, f"{v}_sm{sm}"), ["--sigma-meas", sm], refazer)
+             for v, (video, _) in ANOT.items() for sm in SIGMAS_M}
+    res = {}
+    for v, (video, path) in ANOT.items():
+        raw = load_anot(path, video_width(video))
+        bad = ANOT_ERRADA.get(v, set()) | ANOT_AMBIGUA.get(v, set())
+        ann = {k: a for k, a in raw.items() if k not in bad}
+        dets = f_det[v].result()
+        logs = {sm: load_log(f_log[(v, sm)].result()) for sm in SIGMAS_M}
+        cats = {sm: classify(logs[sm], ann, dets) for sm in SIGMAS_M}
+        res[v] = dict(raw=raw, ann=ann, dets=dets, logs=logs, cats=cats,
+                      swaps={sm: swaps(logs[sm], ann, dets) for sm in SIGMAS_M},
+                      check=check_anot(ann, dets, V03_ROLANDO if v == "V03" else None),
+                      acc=accuracy_common(logs, cats, ann), events=events_vs_breaks(logs[2], ann),
+                      suspeitas=suspicious(raw, dets, logs))
+    pool.shutdown()
+    keys = [c for c, _ in CATS]
+
+    # 1. cobertura e conferência da anotação
+    print("\nCobertura da anotação:")
+    print("| Vídeo | Trechos | Passo | Anotados | Bola visível | Quiques | Rede | Errados | Ambíguos |")
+    print("|---|---|---|---|---|---|---|---|---|")
+    for v, r in res.items():
+        raw, ev = r["raw"], Counter(a[3] for a in r["raw"].values() if a[3])
+        step = Counter(np.diff(sorted(raw))).most_common(1)[0][0]
+        print(f"| {v} | {', '.join(f'{a}–{b}' for a, b in segments(raw))} | {step} | {len(raw)} "
+              f"| {sum(a[0] for a in raw.values())} | {ev.get('quique', 0)} | {ev.get('rede', 0)} "
+              f"| {len(ANOT_ERRADA.get(v, set()) & set(raw))} | {len(ANOT_AMBIGUA.get(v, set()) & set(raw))} |")
+    print("\nAnotação contra o detector (largura 960; pares a até 5 px):")
+    print("| Vídeo | Mediana com defasagem −3…+3 quadros | Pares | Mediana | RMS | p95 | Viés x, y | Diâmetro |")
+    print("|---|---|---|---|---|---|---|---|")
+    for v, r in res.items():
+        c = r["check"]
+        dfs = " / ".join(fmt(c[f"defasagem_{o:+d}"], 1) for o in range(-3, 4))
+        print(f"| {v} | {dfs} | {c['pares']} | {fmt(c['mediana'], 2)} | {fmt(c['rms'], 2)} | {fmt(c['p95'], 2)} "
+              f"| {c['vies_x']:+.2f}, {c['vies_y']:+.2f} | {fmt(c['diametro'])} |")
+    c = res["V03"]["check"]
+    print(f"Tremor de quadro a quadro (V03, q{V03_ROLANDO[0]}–{V03_ROLANDO[1]}, std(Δ²)/√6): clique x {c['tremor_x']:.2f} "
+          f"y {c['tremor_y']:.2f} px; detector x {c['tremor_det_x']:.2f} y {c['tremor_det_y']:.2f} px")
+    for v, r in res.items():
+        notes = {k: "[errada]" if k in ANOT_ERRADA.get(v, ()) else "[ambígua]" if k in ANOT_AMBIGUA.get(v, ())
+                 else "[certa]" if k in ANOT_CONFERIDA.get(v, ()) else "[NÃO CONFERIDA]" for k in r["suspeitas"]}
+        print(f"Suspeitas {v} ({len(r['suspeitas'])}): " + ", ".join(f"{k}{notes[k]}" for k in r["suspeitas"]))
+        if r["suspeitas"]:
+            fig_suspeitas(ANOT[v][0], r["suspeitas"], r["raw"], r["dets"], r["logs"][2], notes,
+                          os.path.join(out, f"suspeitas_{v}.png"))
+
+    # 2. rastreador contra a anotação
+    print("\nRastreador contra a anotação (sem os quadros errados/ambíguos):")
+    print("| Vídeo | σm | " + " | ".join(n for _, n in CATS) + " | Trilhas novas na bola |")
+    print("|---|---|" + "---|" * len(CATS) + "---|")
+    tab = []
+    for v, r in res.items():
+        for sm in SIGMAS_M:
+            cnt, sw = Counter(r["cats"][sm].values()), r["swaps"][sm]
+            nb = sum(1 for _, s in sw if s == "na bola")
+            print(f"| {v} | {sm} | " + " | ".join(str(cnt.get(c, 0)) for c in keys) + f" | {nb}/{len(sw)} |")
+            tab.append(dict(video=v, sigma_m=sm, **{c: cnt.get(c, 0) for c in keys}, trocas=len(sw), trocas_na_bola=nb))
+            odd = [k for k, c in sorted(r["cats"][sm].items()) if c in ("outro_objeto", "falso")]
+            if odd or nb < len(sw):
+                print(f"    σm {sm}: outro objeto/falso em {odd}; trocas fora da bola: "
+                      f"{[(k, s) for k, s in sw if s != 'na bola']}")
+    with open(os.path.join(out, "categorias.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(tab[0]))
+        w.writeheader()
+        w.writerows(tab)
+
+    print("\nMedição e estimativa contra a anotação, nos quadros em que todos os σm mediram a bola:")
+    print("| Vídeo | Quadros | σm | Medição: mediana / p90 | Estimativa: mediana / p90 |")
+    print("|---|---|---|---|---|")
+    tab = []
+    for v, r in res.items():
+        for sm in SIGMAS_M:
+            a = r["acc"][sm]
+            print(f"| {v} | {a['quadros']} | {sm} | {fmt(a['med_medicao'], 2)} / {fmt(a['p90_medicao'], 2)} "
+                  f"| {fmt(a['med_estimativa'], 2)} / {fmt(a['p90_estimativa'], 2)} |")
+            tab.append(dict(video=v, sigma_m=sm, **a))
+    with open(os.path.join(out, "precisao_sigma.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(tab[0]))
+        w.writeheader()
+        w.writerows(tab)
+
+    # 3. experimento (iii) com a referência manual
+    rows = (oclusao_manual(res["V03"]["ann"], res["V03"]["dets"], [c[0] for c in CASOS_V03] + ["v03_parada"],
+                           V03_TRECHO) +
+            oclusao_manual(res["V02"]["ann"], res["V02"]["dets"], [c[0] for c in CASOS_V02_VOO] + ["v02_quique"],
+                           V02_TRECHO))
+    if rows:
+        print("\nExperimento (iii) com a referência manual (quadros só com predição, erro da estimativa):")
+        print("| Caso | Quadros | Média: anotação × detector | Máx.: anotação × detector | Maior diferença |")
+        print("|---|---|---|---|---|")
+        for r in rows:
+            print(f"| {r['caso']} | {r['quadros']} | {fmt(r['media_anotacao'])} × {fmt(r['media_detector'])} "
+                  f"| {fmt(r['max_anotacao'])} × {fmt(r['max_detector'])} | {fmt(r['dif_max'])} |")
+        with open(os.path.join(out, "oclusao_manual.csv"), "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+    else:
+        print("\n(Sem as rodadas do experimento (iii): rode antes `experimentos.py oclusao`.)")
+
+    # 4. eventos anotados x quebras da trilha (σm = 2)
+    print("\nQuiques e rede anotados x quebras da trilha (nova_trilha), σm = 2:")
+    print("| Vídeo | Quiques | Rede | Eventos com quebra (−3 a +4 quadros) | Quebras nos trechos anotados | Longe de um evento |")
+    print("|---|---|---|---|---|---|")
+    for v, r in res.items():
+        e = r["events"]
+        print(f"| {v} | {e['quiques']} | {e['redes']} | {e['eventos_com_quebra']}/{e['eventos']} | {e['quebras']} "
+              f"| {e['quebras_longe']} |")
+
+    # 5. figuras
+    vis_keys = ["na_bola", "escuro_detectada", "escuro_nao_detectada", "sem_trilha", "outro_objeto"]
+    fig_categorias({v: r["cats"] for v, r in res.items()}, os.path.join(out, "categorias.png"))
+    cov = {}
+    for v in ("V02", "V04"):
+        cov[v] = {}
+        for sm in SIGMAS_M:
+            cnt = Counter(res[v]["cats"][sm].values())
+            cov[v][sm] = 100 * cnt["na_bola"] / sum(cnt[c] for c in vis_keys)
+    fig_sigma(cov, {v: res[v]["acc"] for v in cov}, os.path.join(out, "sigma_m.png"))
+    os.makedirs(FIG_RELATORIO, exist_ok=True)
+    for name in FIGS_ANOTACAO:
+        shutil.copy(os.path.join(out, name), os.path.join(FIG_RELATORIO, f"anotacao_{name}"))
+    print(f"\nTabelas e figuras em {out} (as do relatório também em {FIG_RELATORIO})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="exp", required=True)
-    p = sub.add_parser("oclusao", help="(iii) oclusão proposital com o anteparo virtual")
-    p.add_argument("--refazer", action="store_true", help="roda o track.py de novo mesmo se já houver log")
+    for name, desc in (("oclusao", "(iii) oclusão proposital com o anteparo virtual"),
+                       ("anotacao", "conferência da referência manual e rastreador x anotação")):
+        p = sub.add_parser(name, help=desc)
+        p.add_argument("--refazer", action="store_true", help="roda o track.py de novo mesmo se já houver log")
     args = ap.parse_args()
     if args.exp == "oclusao":
         exp_oclusao(args.refazer)
+    elif args.exp == "anotacao":
+        exp_anotacao(args.refazer)
 
 
 if __name__ == "__main__":
