@@ -60,6 +60,24 @@ def test_mesma_bola_volta_depois_do_escuro():
     assert tr.ball is ball
 
 
+def test_confirmacao_registra_o_ponto_medido():
+    """No quadro em que uma trilha é confirmada ("medido" depois de procurar, ou
+    "nova_trilha"), 'meas' é o ponto do detector, não a estimativa do filtro."""
+    tr = make(max_dark=60)
+    for k in range(20):
+        p = (100 + 300 * k * DT, 300)
+        out = tr.step([det(*p)], DT)
+        if out["status"] == "medido":
+            break
+    assert out["meas"] == p and out["est"] != p, out
+    for k in range(10):
+        p = (700 - 300 * k * DT, 100)
+        out = tr.step([det(*p)], DT)
+        if out["status"] == "nova_trilha":
+            break
+    assert out["status"] == "nova_trilha" and out["meas"] == p and out["est"] != p, out
+
+
 def test_laranja_parado_nao_substitui():
     """Uma mancha laranja PARADA fora da região de busca não substitui a bola
     no escuro (a confirmação exige movimento)."""
@@ -75,5 +93,6 @@ def test_laranja_parado_nao_substitui():
 if __name__ == "__main__":
     test_bola_nova_durante_o_escuro()
     test_mesma_bola_volta_depois_do_escuro()
+    test_confirmacao_registra_o_ponto_medido()
     test_laranja_parado_nao_substitui()
     print("tracker: OK")
