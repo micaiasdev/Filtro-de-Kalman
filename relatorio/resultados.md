@@ -696,3 +696,178 @@ erro do CA 6000 difere um pouco do da tabela das seis configurações.)
   regime.
 - σm 1 e 4 e max-dark 20 foram rodados só com o CA 6000, no V02 e no V04, e não nas oclusões do
   (iii).
+
+## (i) Trajetória bruta do detector × trajetória filtrada
+
+Reprodução: `python src/experimentos.py trajetoria` (depois do `anotacao`). Tabelas em
+`output/experimentos/trajetoria/`; figuras em `relatorio/figuras/trajetoria_*.png`.
+
+### Método
+- **As duas trajetórias:**
+  - **bruta:** o detector sozinho. Em cada quadro, o centroide do maior componente conectado da
+    máscara (a medição definida no enunciado), sem filtro e sem região de busca. Quando o detector
+    não acha nada, não há ponto;
+  - **filtrada:** a estimativa do rastreador, medindo (estimativa corrigida) ou no escuro (só
+    predição, até o max-dark). Usamos os padrões do `track.py` para cada modelo, escolhidos no
+    (ii): CA 6000 com max-dark 20 e CV 800 com max-dark 30, os dois com σm = 2.
+- **Métricas:**
+  - **variância da posição** na bola rolando (V03, q200–267, a mesma janela do tremor do (ii)),
+    de três jeitos:
+    - o desvio perpendicular à **reta** ajustada à trajetória;
+    - o desvio perpendicular à **parábola** ajustada, como no `medir_ruido.py`. A câmera está na
+      diagonal e a lente curva a imagem, então a bola que rola em linha reta na mesa faz uma curva
+      suave na imagem (`fundamentacao.md` §8);
+    - o **tremor**, std(Δ²)/√6, que só vê a parte que muda de um quadro para o outro;
+  - **cobertura e erro médio contra a anotação** (V03, V02 e V04), nos quadros com a bola
+    visível:
+    - quantos quadros cada trajetória tem perto da bola (até 10 px, ~1 diâmetro);
+    - os quadros **recuperados** pelo filtro: o detector não achou nada, e a predição caiu na bola;
+    - os quadros **perdidos** pelo filtro: o detector achou a bola, mas a região de busca a recusou
+      e a predição foi para outro lugar;
+    - o erro, separado entre os quadros em que o filtro mede e os em que ele só prediz;
+  - o **atraso** do filtro nos voos do V02, pelo método do (ii);
+  - no V04 take2 inteiro, sem anotação: quantos quadros têm mais de um candidato e se o maior
+    componente é o candidato que a trilha mede.
+
+### O que a teoria prevê
+- **O filtro corta o ruído rápido e deixa passar o lento.** Em regime, ele é um filtro linear de
+  ganho fixo: a estimativa é uma média ponderada entre a predição do modelo e a medição. O que
+  muda de um quadro para o outro (o ruído branco do detector) é cortado. O que muda devagar passa,
+  seja movimento real, seja ruído lento (luz, compressão). Pela teoria do (ii), o CV 800 e o
+  CA 6000 deixam passar ~1/4 do tremor e ~1/2 do desvio do ruído branco.
+- **Por isso, em torno da reta, o desvio não deve mudar.** Ele mede sobretudo a curva real da
+  trajetória na imagem, e o filtro deve mantê-la. Em torno da parábola sobra o ruído, com uma parte
+  lenta: o desvio deve cair, mas menos que o tremor.
+- **Contra a anotação, o filtro não tem como parecer melhor que o detector.** O erro medido soma o
+  do clique: erro medido² = erro real² + erro do clique² (seção "Referência manual"). Com o clique
+  errando ~1,2 px e o detector ~0,1 a 0,2 px, a trajetória bruta já aparece com ~1,2 px.
+- **A predição só acerta onde o modelo vale.** O detector falha justamente onde o movimento muda de
+  repente (quique, rebatida, bola na mão, borrão), e é aí que a predição erra.
+
+### Variância da posição na bola rolando (V03)
+
+| Trajetória | Desvio em torno da reta | Desvio em torno da parábola | Tremor, std(Δ²)/√6 |
+|---|---|---|---|
+| Bruta (detector) | 0,389 px | 0,133 px | 0,108 px |
+| Filtrada CV 800 | 0,375 px | 0,093 px | 0,028 px |
+| Filtrada CA 6000 | 0,382 px | 0,098 px | 0,029 px |
+| Anotação (clique) | 0,684 px | 0,476 px | 0,532 px |
+
+(q200–267: 68 quadros seguidos, com a trilha medindo em todos. O tremor da bruta é o mesmo da
+medição no (ii), 0,109 px. A diferença vem do arredondamento do `log.csv` a 0,01 px.)
+
+- **Em torno da reta, nada muda** (de 0,389 para 0,375 e 0,382 px). Esse desvio é a curva real da
+  trajetória na imagem, e o filtro a mantém, como deve.
+- **Em torno da parábola, o desvio cai 26% a 30%** (de 0,133 para 0,093 e 0,098 px). Já o **tremor
+  cai 73% a 74%** (de 0,108 para 0,028 e 0,029 px), perto da teoria do (ii), em que passam 24% e 25%.
+  A diferença entre as duas quedas é o ruído lento. Na figura abaixo, à esquerda, a filtrada alisa
+  os saltos de um quadro para o outro, mas acompanha as ondulações que duram vários quadros: o
+  filtro não tem como separar um ruído lento de um movimento real.
+- **Tudo isso fica abaixo de 1 px.** O desvio de 0,13 px da bruta é ~1/70 do diâmetro da bola
+  (9,6 px), e o clique da anotação treme 5 vezes mais que o detector (0,53 contra 0,11 px).
+
+![](figuras/trajetoria_residuo.png)
+
+### Atraso nos voos do V02
+
+| Trajetória | Quadros | Atraso: quadros / δv / posição |
+|---|---|---|
+| Bruta (detector) | — | 0 (o detector não tem memória) |
+| Filtrada CV 800 | 160 | 3,8 / −127 px/s / −3,4 px |
+| Filtrada CA 6000 | 179 | 0,3 / −10 px/s / −0,5 px |
+
+São os mesmos números do (ii): nos voos, o max-dark não muda nada. Na figura acima, à direita, o
+CV vai ficando para trás da parábola nos ~10 quadros depois do quique e se estabiliza a ~3,5 px.
+O CA fica ~1 px para trás enquanto aprende a gravidade (a trilha nova nasce com aceleração zero) e
+depois acompanha a bruta.
+
+### Cobertura e erro contra a anotação
+Quadros com a bola visível. "Perto": até 10 px da anotação. "Recuperados": o detector não achou
+nada, e a filtrada está perto da bola. "Perdidos": a bruta está perto da bola, e a filtrada não.
+
+| Vídeo (bola visível) | Trajetória | Com ponto | Perto da bola | Recuperados / perdidos | Pontos medidos com a bola invisível |
+|---|---|---|---|---|---|
+| V03 (151) | bruta | 151 (100%) | 151 (100%) | — | — |
+| | CV 800 | 151 (100%) | 151 (100%) | 0 / 0 | — |
+| | CA 6000 | 151 (100%) | 151 (100%) | 0 / 0 | — |
+| V02 (394) | bruta | 380 (96%) | 380 (96%) | — | 1 de 26 |
+| | CV 800 | 387 (98%) | 363 (92%) | 10 / 27 | 0 de 26 |
+| | CA 6000 | 384 (97%) | 353 (90%) | 7 / 34 | 0 de 26 |
+| V04 (345) | bruta | 333 (97%) | 333 (97%) | — | 2 de 12 |
+| | CV 800 | 344 (100%) | 266 (77%) | 0 / 67 | 0 de 12 |
+| | CA 6000 | 339 (98%) | 278 (81%) | 5 / 60 | 0 de 12 |
+
+Erro contra a anotação, média / mediana (quadros):
+
+| Vídeo | Trajetória | Todos os quadros com ponto | Filtro medindo | Filtro no escuro (só predição) |
+|---|---|---|---|---|
+| V03 | bruta | 1,17 / 1,22 px (151) | — | — |
+| | CV 800 | 1,19 / 1,17 px (151) | 1,19 / 1,17 px (151) | — |
+| | CA 6000 | 1,31 / 1,26 px (151) | 1,31 / 1,26 px (151) | — |
+| V02 | bruta | 1,29 / 1,16 px (380) | — | — |
+| | CV 800 | 3,96 / 2,19 px (387) | 2,42 / 1,95 px (344) | 16,3 / 11,6 px (43) |
+| | CA 6000 | 4,53 / 1,54 px (384) | 1,54 / 1,39 px (343) | 29,6 / 19,7 px (41) |
+| V04 | bruta | 1,55 / 1,32 px (333) | — | — |
+| | CV 800 | 41,0 / 3,54 px (344) | 2,77 / 2,61 px (253) | 147 / 46 px (91) |
+| | CA 6000 | 31,9 / 2,16 px (339) | 1,97 / 1,77 px (271) | 151 / 55 px (68) |
+
+![](figuras/trajetoria_xy.png)
+
+- **Bola rolando (V03): empate.** As três trajetórias têm a bola nos 151 quadros, e o erro (1,2 a
+  1,3 px) é o do clique. Rolando (q200–267), a filtrada CV fica até um pouco mais perto da anotação
+  que a bruta (0,76 contra 0,85 px de média). A média maior da filtrada vem da parada brusca na rede
+  (q268–289): o filtro passa do ponto por alguns quadros (1,9 px no CV e 2,3 px no CA, contra
+  1,6 px da bruta).
+- **Voos e quiques (V02) e jogo (V04): a bruta ganha.** Medindo, o CA fica perto da bruta (1,4
+  contra 1,2 px de mediana no V02; 1,8 contra 1,3 px no V04). O CV fica mais longe (2,0 e 2,6 px):
+  é o atraso. Mas o filtro passa 41 quadros (V02) e 68 (V04) no escuro, a maioria logo depois de um
+  quique ou de uma rebatida (no V04, outra parte com a bola na mão ou saindo do quadro). A predição
+  segue a direção antiga, a bola vai para outro lado, e a região de busca recusa a bola que o
+  detector está vendo. Nesses quadros o erro chega a dezenas
+  de pixels (mediana de 20 px no V02 e 55 px no V04, com o CA), e é ele que domina o erro médio da
+  filtrada (4,5 e 32 px, contra 1,3 e 1,6 px da bruta). Na figura, no V04, as cruzes seguem em linha
+  reta enquanto os pontos da bruta fazem a curva.
+- **O filtro perde mais quadros do que recupera.** O detector não acha a bola em 14 quadros do V02 e
+  em 12 do V04:
+  - no V04, 8 deles caem em rebatidas e quiques e 4 na bola rápida e borrada;
+  - no V02, eles caem no começo (a bola parada na mão entra no fundo aprendido), perto da mesa nos
+    quiques baixos do fim de cada sequência e no fim do vídeo.
+
+  A predição do CA só cai na bola em 7 (V02) e 5 (V04) deles. Em troca, a região de busca recusa a
+  bola em 34 e 60 quadros em que o detector a tinha. O ponto isolado da bruta no q11311 da figura é
+  um desses: a própria bola, borrada, na rebatida do jogador da frente.
+- **No escuro, o CA erra mais que o CV** (mediana de 20 contra 12 px no V02). Depois do quique, a
+  predição do CA continua acelerando para baixo com a gravidade (o termo ½·a·t²), enquanto a bola
+  sobe; a do CV segue em linha reta. Em compensação, o CA mede mais quadros (271 contra 253 no V04)
+  e erra menos quando mede.
+- **Onde o filtro ganha: falsos positivos e escolha do candidato.**
+  - Com a bola invisível, a bruta marcou um ponto em 1 dos 26 quadros do V02 e em 2 dos 12 do V04;
+    a trilha, em nenhum.
+  - No V04 take2 inteiro (11.610 quadros), o detector acha mais de um candidato em 5,6% dos
+    quadros. Nos quadros em que a trilha mediu, o maior componente não era o candidato medido em
+    0,8% (44 com o CV e 48 com o CA). No q11239 da figura, conferido na imagem, o maior componente
+    é o cabo de madeira da raquete do jogador da frente (104 px² contra 89 px² da bola), a ~690 px
+    da bola, e a trilha mediu a bola. Os outros quadros não foram conferidos um a um.
+
+### Discussão
+1. **O filtro alisa, mas o detector já é preciso.** Na bola rolando, o filtro corta ~3/4 do tremor
+   e mantém a curva real, como a teoria prevê. Só que o detector treme 0,1 px, e o que sobra para
+   cortar é invisível na imagem e na anotação.
+2. **Nos quiques e rebatidas, a trajetória filtrada é pior que a bruta.** A predição não sabe do
+   impulso, e a região de busca, derivada dela, recusa a bola. Com o CA, o erro médio da filtrada é
+   3,5 vezes o da bruta no V02 e 20 vezes no V04, por causa dos quadros no escuro.
+3. **O valor do filtro está onde o detector sozinho não tem resposta:** na oclusão, em que a bruta
+   não tem ponto nenhum atrás do anteparo e o filtro mantém a estimativa até reencontrar a bola
+   (experimento (iii)), e na escolha entre candidatos, em que a bruta pega o cabo da raquete e a
+   trilha não.
+4. **Para o placar (Fase 5):** os quiques e as rebatidas são, ao mesmo tempo, os eventos do placar e
+   o ponto fraco do filtro. Com a bola medida a cada quadro, a própria trajetória bruta mostra o
+   quique (a velocidade vertical inverte sobre a mesa). Tratar esse evento, em vez de deixar a
+   trilha seguir no escuro, é o caminho para melhorar as duas coisas.
+
+### Limitações
+- A anotação do V04 cobre 2 jogadas, a cada 3 quadros. Os pontos da bruta em outros objetos que caem
+  entre quadros anotados, como o do q11239, não entram na cobertura.
+- A variância foi medida num único trecho de 68 quadros (V03), o único com a bola rolando limpa.
+- Dos quadros do V04 em que o maior componente não era o candidato medido, só o q11239 foi conferido
+  na imagem.
