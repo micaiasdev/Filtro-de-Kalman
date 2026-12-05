@@ -3,6 +3,28 @@
 Uso:
     python src/experimentos.py oclusao [--refazer]
     python src/experimentos.py anotacao [--refazer]
+    python src/experimentos.py sigma_d [--refazer]      (depois dos dois acima)
+
+(ii) Ruído de processo: elefante x peixinho-dourado, e CV x CA
+---------------------------------------------------------------
+Σd diz quanto o movimento real pode fugir do modelo a cada quadro. Pequeno: o
+filtro confia no modelo (elefante): a estimativa treme pouco, mas atrasa
+quando a bola acelera e a região de busca é estreita. Grande: o filtro segue a
+medição (peixinho-dourado): copia o ruído, quase não atrasa e a região de
+busca é larga. Três níveis para cada modelo (CONFIGS_II), com σm = 2:
+    1. teoria em regime permanente: raio da busca, ruído e tremor que passam
+       para a estimativa, atraso e inovação sob a gravidade medida no V02;
+    2. variância: tremor std(Δ²)/√6 da medição e da estimativa (V03 rolando,
+       V02 longe dos quiques);
+    3. erro e cobertura contra a anotação (V03, V02, V04);
+    4. atraso nos voos do V02: velocidade estimada x derivada da parábola
+       ajustada ao detector; e o teste de consistência quadro a quadro (NIS);
+    5. comportamento nos quiques do V02;
+    6. as oclusões do experimento (iii) refeitas com cada configuração;
+    7. o preço da região de busca larga: retomadas da mesma trilha depois de
+       muito tempo no escuro e com salto grande, no V04 take2 inteiro,
+       conferidas na imagem (RETOMADA_CONFERIDA);
+    8. o candidato (CA 6000) com σm 1 e 4 e com max-dark 20.
 
 (iii) Oclusão proposital com o anteparo virtual
 ------------------------------------------------
@@ -29,7 +51,7 @@ a bola tem aceleração a (que o CV não modela), depois de t segundos:
     erro(t) = e0 + δv·t − ½·a·t²
 
 O δv não é ruído: um filtro CV que segue uma bola acelerada fica, em regime
-permanente, com a velocidade atrasada (calculado em cv_lag).
+permanente, com a velocidade atrasada (calculado em lag_regime).
     c) V02, quique atrás do anteparo (impulso: a velocidade inverte num quadro).
     d) V04, falhas naturais de medição nos três takes de pontos (mão, corpo,
        borrão, saída do quadro, mudança brusca): sem anteparo e sem referência.
@@ -78,10 +100,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
+from crescimento_busca import semi_axes  # noqa: E402
 from detector import ColorBallDetector  # noqa: E402
 from kalman import KalmanFilter  # noqa: E402
 from medir_ruido import detect_all  # noqa: E402
 from track import ANTEPARO_COLOR, scale_rect  # noqa: E402
+from tracker import CHI2_99  # noqa: E402
 
 SRC = os.path.dirname(os.path.abspath(__file__))
 WIDTH, FPS, BALL_MM = 960, 60.0, 40.0
@@ -132,9 +156,41 @@ CATS = [("na_bola", "trilha mediu a bola"), ("escuro_detectada", "no escuro, o d
         ("outro_objeto", "trilha mediu outro objeto"),
         ("falso", "bola invisível, trilha mediu algo"), ("vazio", "bola invisível, trilha não mediu")]
 FIGS_ANOTACAO = ["categorias.png", "sigma_m.png"]
+# ---- (ii) ruído de processo. Para cada modelo, três níveis: teimoso, intermediário e nervoso. Os
+# valores do CA (jerk, px/s³) foram escolhidos para deixar passar o mesmo ruído que o CV ao lado
+# (ruido_regime): assim a comparação CV × CA isola o modelo, com a mesma confiança na medição.
+CONFIGS_II = [("cv", 100), ("cv", 800), ("cv", 5000), ("ca", 200), ("ca", 6000), ("ca", 80000)]
+CASOS_II = ["v02_subida_4", "v02_apice_8", "v02_apice_12", "v02_apice_16", "v02_quique", "v03_30"]
+V03_TREMOR = (200, 268)     # bola rolando, trilha estabelecida em todas as configurações (fim exclusivo)
+VOO_MIN = 20                # voos do V02 (entre quiques) com pelo menos 20 quadros entram no atraso
+VOO_RESIDUO = 1.5           # px: resíduo RMS máximo da parábola (voo livre); os voos de verdade ficam em 0,2–0,9
+FIGS_SIGMA_D = ["serie.png", "resumo.png", "oclusao.png"]
+CANDIDATO = ("ca", 6000)    # o CA intermediário, rodado também com outro σm e com max-dark menor (V02 e V04)
+VARIANTES = {"sm1": dict(nome="σm 1", sigma_meas=1.0, max_dark=30),
+             "sm4": dict(nome="σm 4", sigma_meas=4.0, max_dark=30),
+             "md20": dict(nome="max-dark 20", sigma_meas=2.0, max_dark=20)}   # max-dark 20: raio de ~80 px no fim,
+                                                                             # o mesmo do CV 800 com 30 (§9)
+RETOMADA_ESCURO = 4         # retomada da mesma trilha depois de pelo menos 4 quadros no escuro...
+RETOMADA_SALTO = 30.0       # ...e com inovação acima de 30 px (~3 diâmetros da bola): suspeita, conferida na imagem
+# Retomadas suspeitas no V04 take2 inteiro, conferidas uma a uma (sigma_d/retomadas_*.png, fora do git porque
+# mostram pessoas). "objeto": cabo de raquete, mão ou madeira, sem a bola à vista; "mao": a bola na mão
+# (ambíguo, como na anotação); "bola": a bola, quase sempre borrada. As outras rodadas só têm a contagem.
+RETOMADA_CONFERIDA = {
+    ("cv", 800): dict(bola={2407, 2593, 2681, 5325, 6559, 6680, 8019}, mao=set(), objeto={2882}),
+    ("cv", 5000): dict(bola={2674, 3849, 6783, 7398, 7993, 8019, 8098, 8163, 8679, 11311, 11480},
+                       mao={591, 2478, 3110, 4520, 6017, 7240, 7924},
+                       objeto={1142, 1155, 1768, 1780, 1800, 1806, 2882, 2900, 2942, 3551, 5397, 9196, 10105,
+                               10890, 10946}),
+    ("ca", 6000): dict(bola={3185, 3849, 8019, 8163}, mao={1813, 3110, 6017, 9217}, objeto={1102, 2882, 5397}),
+    # as 6 do CA 6000 com até 20 quadros no escuro: mesmo quadro, mesmo trecho no escuro e mesma inovação
+    ("ca", 6000, "md20"): dict(bola={8019, 8163}, mao={6017, 9217}, objeto={1102, 2882}),
+}
 # cores das figuras novas: paleta categórica validada (ordem fixa) e tinta/grade recessivas
 SERIE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+NIVEIS = ["teimoso", "intermediário", "nervoso"]             # (ii): os três níveis de cada modelo
+COR_MODELO = {"cv": SERIE[0], "ca": SERIE[1]}               # a cor segue o modelo em todas as figuras do (ii)
+TRACO_NIVEL = [":", "-", "--"]
 
 
 # ============================================================== utilidades
@@ -337,17 +393,20 @@ def analyze(log, ref, block, kinematic=True, horizon=40):
     return res
 
 
-def cv_lag(acc, sigma_proc=800.0, sigma_meas=2.0, n=600):
-    """Atraso do filtro CV em regime permanente seguindo, sem ruído, uma bola com
-    aceleração constante acc (px/s²). Devolve (erro de posição, erro de velocidade)
-    depois da correção: o quanto a estimativa fica "para trás" da bola real."""
-    kf, dt = KalmanFilter("cv", sigma_proc, sigma_meas), 1.0 / FPS
+def lag_regime(acc, model="cv", sigma_proc=800.0, sigma_meas=2.0, n=1200):
+    """Filtro em regime permanente seguindo, sem ruído, uma bola com aceleração constante acc
+    (px/s²). Devolve (erro de posição, erro de velocidade) depois da correção, o quanto a
+    estimativa fica "para trás" da bola real, e o erro da predição antes da correção, que é a
+    inovação. O CV atrasa; o CA, que tem a aceleração no estado, não."""
+    kf, dt = KalmanFilter(model, sigma_proc, sigma_meas), 1.0 / FPS
     kf.init((0.0, 0.0))
     for k in range(1, n + 1):
         kf.predict(dt)
-        kf.correct((0.0, 0.5 * acc * (k * dt) ** 2))
+        z = 0.5 * acc * (k * dt) ** 2
+        inov = z - kf.position()[1]
+        kf.correct((0.0, z))
     t = n * dt
-    return kf.position()[1] - 0.5 * acc * t * t, kf.velocity()[1] - acc * t
+    return kf.position()[1] - 0.5 * acc * t * t, kf.velocity()[1] - acc * t, inov
 
 
 def natural(log):
@@ -519,7 +578,7 @@ def exp_oclusao(refazer):
         w.writerow(cols)
         for r, *_ in results.values():
             w.writerow([fmt(r[c], 2) if isinstance(r[c], float) else r[c] for c in cols])
-    lag_p, lag_v = cv_lag(g)
+    lag_p, lag_v, _ = lag_regime(g)
     print(f"\nGravidade estimada no voo do V02: {g:.0f} px/s² (largura 960)")
     print(f"Atraso do CV em regime permanente com essa aceleração: posição {lag_p:.1f} px, velocidade {lag_v:.0f} px/s")
     print("\n| Caso | Escondidos | Só predição (max-dark) | Erro médio | Erro máx | Recuperados (< 2 diâm.) "
@@ -738,14 +797,15 @@ def swaps(log, ann, dets):
 
 
 def accuracy_common(logs, cats, ann):
-    """Erro da medição e da estimativa contra a anotação nos quadros em que TODOS os σm mediram a
-    bola com a trilha já estabelecida (fora do quadro de confirmação)."""
-    ks = set.intersection(*({k for k, c in cats[sm].items() if c == "na_bola"} for sm in SIGMAS_M))
+    """Erro da medição e da estimativa contra a anotação nos quadros em que TODAS as rodadas (as
+    chaves de logs: os σm, ou as configurações do filtro) mediram a bola com a trilha já
+    estabelecida (fora do quadro de confirmação)."""
+    ks = set.intersection(*({k for k, c in cats[sm].items() if c == "na_bola"} for sm in logs))
     ks = sorted(k for k in ks if all(logs[sm]["status"][k] == logs[sm]["status"][k - 1] == "medido"
-                                     for sm in SIGMAS_M))
+                                     for sm in logs))
     ax, ay = np.array([ann[k][1] for k in ks]), np.array([ann[k][2] for k in ks])
     res = {}
-    for sm in SIGMAS_M:
+    for sm in logs:
         L = logs[sm]
         em = np.hypot(L["meas_x"][ks] - ax, L["meas_y"][ks] - ay)
         ee = np.hypot(L["est_x"][ks] - ax, L["est_y"][ks] - ay)
@@ -887,8 +947,8 @@ def fig_sigma(cov, acc, path):
 
 
 def fig_suspeitas(video, frames, raw, dets, log, notes, path, half=60, zoom=2, cols=6):
-    """Mosaico de recortes para conferir anotações. Verde: clique da anotação; azul: medição da
-    trilha; laranja: estimativa (σm = 2); cinza: candidatos do detector."""
+    """Mosaico de recortes para conferir anotações (ou quadros sem anotação: "anot:-"). Verde: clique
+    da anotação; azul: medição da trilha; laranja: estimativa; cinza: candidatos do detector."""
     want, tiles, k = set(frames), {}, -1
     cap = cv2.VideoCapture(video)
     w0, h0 = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
@@ -902,7 +962,7 @@ def fig_suspeitas(video, frames, raw, dets, log, notes, path, half=60, zoom=2, c
             continue
         want.discard(k)
         img = cv2.resize(fr, size, interpolation=cv2.INTER_AREA)
-        vis, xa, ya, _ = raw[k]
+        vis, xa, ya, _ = raw.get(k, (False, np.nan, np.nan, ""))
         pts = ([(xa, ya)] if vis else []) + [(log[p + "_x"][k], log[p + "_y"][k]) for p in ("meas", "est")
                                              if not np.isnan(log[p + "_x"][k])]
         cx, cy = np.mean(pts, axis=0) if pts else (dets[k][0][:2] if dets[k] else (size[0] / 2, size[1] / 2))
@@ -920,7 +980,8 @@ def fig_suspeitas(video, frames, raw, dets, log, notes, path, half=60, zoom=2, c
                            cv2.LINE_AA)
         if vis:
             cv2.drawMarker(crop, P(xa, ya), (0, 170, 0), cv2.MARKER_TILTED_CROSS, 18, 2, cv2.LINE_AA)
-        tag = f"q{k} anot:{'vis' if vis else 'invis'} {log['status'][k]} {notes.get(k, '')}"
+        anot = "-" if k not in raw else "vis" if vis else "invis"      # o putText só escreve ASCII
+        tag = f"q{k} anot:{anot} {log['status'][k]} {notes.get(k, '')}"
         cv2.rectangle(crop, (0, 0), (crop.shape[1], 18), (0, 0, 0), -1)
         cv2.putText(crop, tag, (4, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 255, 255), 1, cv2.LINE_AA)
         tiles[k] = crop
@@ -1064,18 +1125,511 @@ def exp_anotacao(refazer):
     print(f"\nTabelas e figuras em {out} (as do relatório também em {FIG_RELATORIO})")
 
 
+# ============================================================== experimento (ii)
+def nome(cfg):
+    """("ca", 6000) -> "CA 6000"; ("ca", 6000, "md20") -> "CA 6000, max-dark 20"."""
+    return f"{cfg[0].upper()} {cfg[1]:g}" + (f", {VARIANTES[cfg[2]]['nome']}" if len(cfg) > 2 else "")
+
+
+def sigma_meas_de(cfg):
+    return VARIANTES[cfg[2]]["sigma_meas"] if len(cfg) > 2 else 2.0
+
+
+def ruido_regime(model, sigma_proc, sigma_meas=2.0, n=6000, seed=0):
+    """Bola parada medida com ruído branco: quanto do ruído passa para a estimativa (desvio da
+    estimativa / desvio da medição) e a razão entre os tremores, std(Δ²), da estimativa e da medição."""
+    rng, kf, dt = np.random.default_rng(seed), KalmanFilter(model, sigma_proc, sigma_meas), 1.0 / FPS
+    kf.init((0.0, 0.0))
+    z, est = rng.normal(0.0, 1.0, n), []
+    for k in range(n):
+        kf.predict(dt)
+        kf.correct((z[k], 0.0))
+        est.append(kf.position()[0])
+    z, est = z[1000:], np.array(est[1000:])          # descarta o começo (antes do regime)
+    d2 = lambda v: np.std(v[2:] - 2 * v[1:-1] + v[:-2])  # noqa: E731
+    return float(np.std(est) / np.std(z)), float(d2(est) / d2(z))
+
+
+def tremor(log, frames):
+    """Tremor da medição e da estimativa: std(Δ²)/√6 em cada eixo (média quadrática dos dois), nos
+    trios de quadros seguidos dentro de `frames` em que a trilha mediu. Na medição é o desvio do
+    ruído (fundamentacao.md §8); na estimativa, que é filtrada (ruído correlacionado), é um índice
+    de quanto ela treme, na mesma escala."""
+    ok = {k for k in frames if log["status"][k] == "medido"}
+    mid = sorted(k for k in ok if k - 1 in ok and k + 1 in ok)
+    res = dict(trios=len(mid))
+    for p in ("meas", "est"):
+        var = [np.var([log[f"{p}_{a}"][k + 1] - 2 * log[f"{p}_{a}"][k] + log[f"{p}_{a}"][k - 1] for k in mid]) / 6
+               for a in ("x", "y")] if mid else [np.nan]
+        res[p] = float(np.sqrt(np.mean(var)))
+    return res
+
+
+def voos(ann, dets):
+    """Voos livres do V02 entre quiques anotados (pelo menos VOO_MIN quadros). A bola em voo tem
+    aceleração constante (a gravidade): ajusta uma parábola aos pontos do detector mais perto da
+    anotação. Entre duas sequências de quiques a bola vai para a mão; esses intervalos não são voo e
+    saem pelo resíduo da parábola (> VOO_RESIDUO). Devolve [(quadros da conta, k0, coef. x, coef. y)],
+    com t = (k − k0)/FPS."""
+    qs = sorted(k for k, a in ann.items() if a[3] == "quique")
+    out = []
+    for a, b in zip(qs, qs[1:]):
+        if b - a < VOO_MIN:
+            continue
+        pts = []
+        for k in range(a + 2, b - 1):                 # o quadro do quique tem ±1 quadro de incerteza
+            r = anot_at(ann, k)
+            c, d = nearest(dets[k], *r) if r is not None else (None, np.inf)
+            if d <= 5:
+                pts.append((k, c[0], c[1]))
+        if len(pts) < 8:
+            continue
+        P = np.array(pts)
+        t = (P[:, 0] - a) / FPS
+        cx, cy = np.polyfit(t, P[:, 1], 2), np.polyfit(t, P[:, 2], 2)
+        res = np.hypot(P[:, 1] - np.polyval(cx, t), P[:, 2] - np.polyval(cy, t))
+        if np.sqrt(np.mean(res ** 2)) <= VOO_RESIDUO:
+            out.append((list(range(a + 6, b - 2)), a, cx, cy))
+    return out
+
+
+def atraso(log, flights):
+    """Atraso nos voos: erro de velocidade δv = v estimada − v da parábola e erro de posição,
+    projetados na direção da aceleração â. Em quadros, τ = −δv·â / (|a|·dt): a velocidade estimada é
+    a que a bola tinha τ quadros antes. Só quadros medidos com a trilha medindo no quadro anterior."""
+    tau, dv, pos = [], [], []
+    for frames, k0, cx, cy in flights:
+        acc = 2 * np.array([cx[0], cy[0]])
+        ah = acc / np.linalg.norm(acc)
+        for k in frames:
+            if not log["status"][k] == log["status"][k - 1] == "medido":
+                continue
+            t = (k - k0) / FPS
+            v = np.array([np.polyval(np.polyder(cx), t), np.polyval(np.polyder(cy), t)])
+            d = (np.array([log["vx"][k], log["vy"][k]]) - v) @ ah
+            e = (np.array([log["est_x"][k] - np.polyval(cx, t), log["est_y"][k] - np.polyval(cy, t)])) @ ah
+            tau.append(-d / (np.linalg.norm(acc) / FPS))
+            dv.append(d)
+            pos.append(e)
+    med = lambda v: float(np.median(v)) if v else np.nan  # noqa: E731
+    return dict(quadros=len(tau), tau=med(tau), dv=med(dv), pos=med(pos))
+
+
+def quiques(log, ann):
+    """Cada quique anotado: velocidade da bola antes dele (anotação em q−4 e q−2); o desfecho para a
+    trilha entre q−2 e q+6 (atravessou medindo, ficou no escuro e a mesma trilha voltou, uma trilha
+    nova assumiu, ou ficou sem trilha); os quadros no escuro; e a resposta: quadros até a trilha
+    medir a bola com a velocidade estimada já para cima (vy < 0; o y da imagem cresce para baixo)."""
+    st, out = log["status"], []
+    for q in sorted(k for k, a in ann.items() if a[3] == "quique"):
+        p1, p2 = anot_at(ann, q - 4), anot_at(ann, q - 2)
+        v = np.hypot(p2[0] - p1[0], p2[1] - p1[1]) * FPS / 2 if p1 is not None and p2 is not None else np.nan
+        if all(s == "medido" for s in st[q - 2:q + 7]):
+            kind, dark = "atravessou", 0
+        else:
+            k = next(k for k in range(q - 2, q + 7) if st[k] != "medido")
+            j = k
+            while j < len(st) and st[j] == "no_escuro":
+                j += 1
+            dark = j - k
+            kind = {"medido": "escuro_mesma", "nova_trilha": "nova"}.get(st[j] if j < len(st) else "", "sem_trilha")
+        resp = np.nan
+        for k in range(q, min(q + 30, len(st))):
+            if st[k] in ("medido", "nova_trilha") and log["vy"][k] < 0:
+                r = anot_at(ann, k)
+                if r is None or np.hypot(log["meas_x"][k] - r[0], log["meas_y"][k] - r[1]) <= R_BOLA:
+                    resp = k - q
+                    break
+        out.append(dict(q=q, v=v, desfecho=kind, escuro=dark, resposta=resp))
+    return out
+
+
+def consistencia(log):
+    """Teste de consistência quadro a quadro (NIS): d² = rᵀ·Σr⁻¹·r, com r = medição − predição, nos
+    quadros medidos pela trilha que já existia. Se o filtro declara a incerteza que de fato tem, d²
+    segue uma qui-quadrado com 2 graus de liberdade: média 2 (devolvemos média/2, perto de 1) e
+    mediana 1,39. Os modelos são iguais em x e y, então Σr é isotrópica (semi-eixos a = b) e
+    d² = |r|²·χ²/a². O gating corta os d² > 9,21: um filtro confiante demais parece menos do que é."""
+    d = [((log["meas_x"][k] - log["pred_x"][k]) ** 2 + (log["meas_y"][k] - log["pred_y"][k]) ** 2)
+         * CHI2_99 / log["gate_a"][k] ** 2
+         for k, s in enumerate(log["status"]) if s == "medido" and not np.isnan(log["pred_x"][k])]
+    return dict(nis=float(np.mean(d) / 2), mediana=float(np.median(d)), quadros=len(d))
+
+
+def retomadas(log):
+    """Cada retomada da mesma trilha: o primeiro quadro medido depois de um trecho no escuro.
+    Devolve [(quadro, quadros no escuro, inovação |medição − predição|, raio da busca nesse quadro)].
+    A região de busca cresce no escuro; uma retomada com inovação grande depois de muito tempo no
+    escuro pode ser outro objeto laranja que caiu dentro dela."""
+    st, out = log["status"], []
+    for run in runs_of([k for k, s in enumerate(st) if s == "no_escuro"]):
+        j = run[-1] + 1
+        if j < len(st) and st[j] == "medido":
+            out.append((j, len(run), float(np.hypot(log["meas_x"][j] - log["pred_x"][j],
+                                                    log["meas_y"][j] - log["pred_y"][j])),
+                        float(max(log["gate_a"][j], log["gate_b"][j]))))
+    return out
+
+
+def conferidas(cfg, suspeitas):
+    """Classes (RETOMADA_CONFERIDA) das retomadas suspeitas de uma rodada: Counter de bola, mao,
+    objeto e "falta" (ainda não conferida), mais os quadros conferidos que não são mais suspeitos
+    (a rodada mudou). None se a rodada não foi conferida."""
+    if cfg not in RETOMADA_CONFERIDA:
+        return None, set()
+    cls = {q: k for k, qs in RETOMADA_CONFERIDA[cfg].items() for q in qs}
+    qs = {q for q, *_ in suspeitas}
+    return Counter(cls.get(q, "falta") for q in qs), set(cls) - qs
+
+
+def ref_detector(ann, dets, ks):
+    """Quadro -> (x, y) do candidato do detector mais perto da anotação (ou da interpolação), a até 5 px."""
+    out = {}
+    for k in ks:
+        r = anot_at(ann, k)
+        c, d = nearest(dets[k], *r) if r is not None else (None, np.inf)
+        if d <= 5:
+            out[k] = c[:2]
+    return out
+
+
+def fig_sigma_serie(logs, ann, dets, path, janela=(395, 471)):
+    """V02, y(t) em três quiques: a bola (detector) e a estimativa de cada configuração."""
+    ks = list(range(*janela))
+    ref = ref_detector(ann, dets, ks)
+    qs = [k for k in ks if k in ann and ann[k][3] == "quique"]
+    fig, axes = plt.subplots(2, 3, figsize=(11, 5.4), sharex=True, sharey=True)
+    for i, c in enumerate(CONFIGS_II):
+        ax, L, col = axes[i // 3, i % 3], logs[c], COR_MODELO[c[0]]
+        st = np.array(L["status"])[ks]
+        for q in qs:
+            ax.axvline(q, color=AXIS, lw=0.8, zorder=0)
+        ax.plot(list(ref), [p[1] for p in ref.values()], "o", ms=2.5, color="#b0b0b0", zorder=1)
+        lit = np.isin(st, ["medido", "nova_trilha"])
+        ax.plot(ks, np.where(lit, L["est_y"][ks], np.nan), "-", color=col, lw=1.6, zorder=2)
+        dark = st == "no_escuro"
+        ax.plot(np.array(ks)[dark], L["est_y"][ks][dark], "x", ms=4, mew=1.2, color=col, zorder=3)
+        new = st == "nova_trilha"
+        ax.plot(np.array(ks)[new], L["est_y"][ks][new], "s", ms=6, mfc="none", mec=INK, mew=1.1, zorder=4)
+        ax.set_title(f"{nome(c)} ({NIVEIS[i % 3]})", fontsize=9.5, loc="left")
+        style(ax)
+    ys = [p[1] for p in ref.values()]
+    axes[0, 0].set_ylim(max(ys) + 40, min(ys) - 25)        # y da imagem cresce para baixo
+    for ax in axes[1]:
+        ax.set_xlabel("quadro")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("y (px, largura 960)")
+    h = [plt.Line2D([], [], ls="", marker="o", ms=4, color="#b0b0b0"),
+         plt.Line2D([], [], color=SERIE[0], lw=1.6), plt.Line2D([], [], color=SERIE[1], lw=1.6),
+         plt.Line2D([], [], ls="", marker="x", ms=5, mew=1.2, color=INK2),
+         plt.Line2D([], [], ls="", marker="s", ms=6, mfc="none", mec=INK),
+         plt.Line2D([], [], color=AXIS, lw=0.8)]
+    fig.legend(h, ["bola (detector)", "estimativa CV", "estimativa CA", "só predição (no escuro)", "trilha nova",
+                   "quique anotado"], loc="lower center", ncol=6, fontsize=8, frameon=False)
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def fig_sigma_resumo(teo, trem, lag, cov, acc, path):
+    """Elefante × peixinho-dourado em quatro números, do teimoso ao nervoso (CV e CA)."""
+    fig, axes = plt.subplots(1, 4, figsize=(13, 3.6))
+    xs = np.arange(3)
+    paineis = [("Tremor que passa para a estimativa\n(V03, % do tremor da medição)",
+                lambda c: 100 * trem[c][0]["est"] / trem[c][0]["meas"], lambda c: 100 * teo[c]["tremor"]),
+               ("Atraso da velocidade nos voos\n(V02, quadros)", lambda c: lag[c]["tau"], lambda c: teo[c]["tau"]),
+               ("A trilha mediu a bola\n(V04, % dos quadros com a bola visível)", lambda c: cov[c], None),
+               ("Erro da estimativa contra a anotação\n(V04, mediana, px)", lambda c: acc[c]["med_estimativa"], None)]
+    for ax, (title, med, teor) in zip(axes, paineis):
+        for m in ("cv", "ca"):
+            cs = [c for c in CONFIGS_II if c[0] == m]
+            ax.plot(xs, [med(c) for c in cs], "-o", color=COR_MODELO[m], lw=2, ms=6, label=f"{m.upper()} (medido)")
+            if teor is not None:
+                ax.plot(xs, [teor(c) for c in cs], "--o", color=COR_MODELO[m], lw=1, ms=6, mfc="white",
+                        label=f"{m.upper()} (teoria)")
+        ax.set_xticks(xs, NIVEIS)
+        ax.set_xlim(-0.3, 2.3)
+        ax.set_ylim(0, None)
+        ax.set_title(title, fontsize=9, loc="left")
+        style(ax)
+    raw = acc[CONFIGS_II[0]]["med_medicao"]
+    axes[3].axhline(raw, color=INK2, lw=1)
+    axes[3].annotate(f"medição crua ({raw:.1f} px)".replace(".", ","), (2.25, raw), xytext=(0, -3),
+                     textcoords="offset points", ha="right", va="top", fontsize=7.5, color=INK2)
+    axes[0].legend(fontsize=7.5, frameon=False, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def fig_sigma_oclusao(oc, path, cfgs=(("cv", 800), ("cv", 5000), ("ca", 6000))):
+    """Erro da predição no escuro e raio da busca: voo (V02, 12 quadros no ápice) e bola rolando
+    (V03, 30 quadros), para o CV intermediário e nervoso e o CA intermediário."""
+    fig, axes = plt.subplots(1, 2, figsize=(11, 3.9))
+    for ax, (cid, title) in zip(axes, (("v02_apice_12", "V02: 12 quadros escondidos no ápice do voo"),
+                                       ("v03_30", "V03: 30 quadros escondidos, bola rolando"))):
+        top = 0.0
+        for c in cfgs:
+            r = oc[(cid, c)]
+            n = np.arange(1, len(r["erros"]) + 1)
+            ls = TRACO_NIVEL[CONFIGS_II.index(c) % 3]
+            ax.plot(n, r["erros"], ls, color=COR_MODELO[c[0]], lw=2, label=f"{nome(c)}: erro ({r['desfecho']})")
+            ax.plot(n, r["gates"], ls, color=COR_MODELO[c[0]], lw=0.9, alpha=0.6)
+            top = max(top, np.nanmax(r["erros"]))
+        ax.plot([], [], color=INK2, lw=0.9, alpha=0.6, label="linha fina: raio da região de busca")
+        ax.set_ylim(0, 1.6 * top)
+        ax.set_xlabel("quadros escondidos")
+        ax.set_ylabel("px (largura 960)")
+        ax.set_title(title, fontsize=9.5, loc="left")
+        ax.legend(fontsize=7.5, frameon=False, loc="upper left")
+        style(ax)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def exp_sigma_d(refazer):
+    out = os.path.join(OUT, "sigma_d")
+    runs = os.path.join(out, "runs")
+    os.makedirs(runs, exist_ok=True)
+    casos, tab_oc = {}, os.path.join(OUT, "oclusao", "tabela_oclusao.csv")
+    if os.path.exists(tab_oc):
+        with open(tab_oc, newline="", encoding="utf-8") as f:
+            casos = {r["caso"]: r for r in csv.DictReader(f) if r["caso"] in CASOS_II}
+    pool = ThreadPoolExecutor(max_workers=6)
+    flags = lambda c: ["--model", c[0], "--sigma-proc", c[1]]  # noqa: E731
+    f_log = {(v, c): pool.submit(run_track, video, os.path.join(runs, f"{v}_{c[0]}{c[1]}"), flags(c), refazer)
+             for v, (video, _) in ANOT.items() for c in CONFIGS_II}
+    f_oc = {(cid, c): pool.submit(run_track, V02 if cid.startswith("v02") else V03,
+                                  os.path.join(runs, f"oc_{cid}_{c[0]}{c[1]}"),
+                                  flags(c) + ["--anteparo", casos[cid]["anteparo"]], refazer)
+            for cid in casos for c in CONFIGS_II}
+    f_det = {v: pool.submit(detections, video, os.path.join(OUT, "anotacao", f"det_{v}.pkl"), refazer)
+             for v, (video, _) in ANOT.items()}
+    f_var = {(v, var): pool.submit(run_track, ANOT[v][0], os.path.join(runs, f"{v}_{CANDIDATO[0]}{CANDIDATO[1]}_{var}"),
+                                   flags(CANDIDATO) + ["--sigma-meas", p["sigma_meas"], "--max-dark", p["max_dark"]],
+                                   refazer)
+             for v in ("V02", "V04") for var, p in VARIANTES.items()}
+    res = {}
+    for v, (video, path) in ANOT.items():
+        raw = load_anot(path, video_width(video))
+        bad = ANOT_ERRADA.get(v, set()) | ANOT_AMBIGUA.get(v, set())
+        ann = {k: a for k, a in raw.items() if k not in bad}
+        dets = f_det[v].result()
+        logs = {c: load_log(f_log[(v, c)].result()) for c in CONFIGS_II}
+        cats = {c: classify(logs[c], ann, dets) for c in CONFIGS_II}
+        res[v] = dict(raw=raw, ann=ann, dets=dets, logs=logs, cats=cats, acc=accuracy_common(logs, cats, ann),
+                      swaps={c: swaps(logs[c], ann, dets) for c in CONFIGS_II})
+    var_logs = {v: {CANDIDATO + (var,): load_log(f_var[(v, var)].result()) for var in VARIANTES} for v in ("V02", "V04")}
+    vis_keys = ["na_bola", "escuro_detectada", "escuro_nao_detectada", "sem_trilha", "outro_objeto"]
+
+    # 1. teoria: o filtro em regime permanente, com a gravidade medida nos voos do V02
+    a2, d2 = res["V02"]["ann"], res["V02"]["dets"]
+    flights = voos(a2, d2)
+    g = float(np.median([np.hypot(2 * cx[0], 2 * cy[0]) for _, _, cx, cy in flights]))
+    teo = {}
+    for c in CONFIGS_II:
+        gates = semi_axes(c[0], c[1], 2.0, FPS, 11)
+        ruido, trem = ruido_regime(*c)
+        lp, lv, inov = lag_regime(g, *c)
+        teo[c] = dict(raio=gates[0], raio_10=gates[10], ruido=ruido, tremor=trem, pos=lp, vel=lv,
+                      tau=-lv / (g / FPS), inov=inov, d2=(inov / (gates[0] / np.sqrt(CHI2_99))) ** 2)
+    print(f"\nGravidade na imagem (V02, mediana de {len(flights)} voos): {g:.0f} px/s²")
+    print("\nTeoria: o filtro em regime permanente (σm = 2 px, 60 fps)")
+    print("| Configuração | Raio da busca | Busca após 10 quadros no escuro | Ruído que passa (desvio) | Tremor que passa "
+          "| Atraso sob a gravidade: posição / velocidade / quadros | Inovação sob a gravidade (d²) |")
+    print("|---|---|---|---|---|---|---|")
+    for c, t in teo.items():
+        print(f"| {nome(c)} | {fmt(t['raio'])} px | {fmt(t['raio_10'])} px | {fmt(100 * t['ruido'], 0)}% "
+              f"| {fmt(100 * t['tremor'], 0)}% | {t['pos']:+.1f} px / {t['vel']:+.0f} px/s / {fmt(t['tau'])} "
+              f"| {fmt(t['inov'])} px ({fmt(t['d2'], 1)}) |")
+
+    # 2. variância: tremor na bola rolando (V03) e nos voos do V02 (longe dos quiques)
+    qs2 = [k for k, a in a2.items() if a[3] == "quique"]
+    fr02 = [k for k in range(len(res["V02"]["logs"][CONFIGS_II[0]]["status"]))
+            if anot_at(a2, k) is not None and all(abs(k - q) > 6 for q in qs2)]
+    trem = {c: (tremor(res["V03"]["logs"][c], range(*V03_TREMOR)), tremor(res["V02"]["logs"][c], fr02))
+            for c in CONFIGS_II}
+    print(f"\nTremor, std(Δ²)/√6 (V03 q{V03_TREMOR[0]}–{V03_TREMOR[1] - 1}; V02 longe dos quiques):")
+    print("| Configuração | V03: medição / estimativa (trios) | V02: medição / estimativa (trios) |")
+    print("|---|---|---|")
+    for c, (t3, t2) in trem.items():
+        print(f"| {nome(c)} | {fmt(t3['meas'], 3)} / {fmt(t3['est'], 3)} px ({t3['trios']}) "
+              f"| {fmt(t2['meas'], 2)} / {fmt(t2['est'], 2)} px ({t2['trios']}) |")
+
+    # 3. erro contra a anotação e cobertura
+    print("\nRastreador contra a anotação (σm = 2):")
+    print("| Vídeo | Configuração | " + " | ".join(n for _, n in CATS) + " | Trilhas novas na bola |")
+    print("|---|---|" + "---|" * len(CATS) + "---|")
+    tab = []
+    for v, r in res.items():
+        for c in CONFIGS_II:
+            cnt, sw = Counter(r["cats"][c].values()), r["swaps"][c]
+            nb = sum(1 for _, s in sw if s == "na bola")
+            print(f"| {v} | {nome(c)} | " + " | ".join(str(cnt.get(k, 0)) for k, _ in CATS) + f" | {nb}/{len(sw)} |")
+            tab.append(dict(video=v, modelo=c[0], sigma_d=c[1], **{k: cnt.get(k, 0) for k, _ in CATS},
+                            trocas=len(sw), trocas_na_bola=nb))
+            odd = [k for k, x in sorted(r["cats"][c].items()) if x in ("outro_objeto", "falso")]
+            if odd or nb < len(sw):
+                print(f"    {nome(c)}: outro objeto/falso em {odd}; trocas fora da bola ou sem referência: "
+                      f"{[(k, s) for k, s in sw if s != 'na bola']}")
+    with open(os.path.join(out, "categorias.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(tab[0]))
+        w.writeheader()
+        w.writerows(tab)
+    print("\nMedição e estimativa contra a anotação, nos quadros em que todas as configurações mediram a bola:")
+    print("| Vídeo | Quadros | Medição: mediana / p90 | " + " | ".join(nome(c) for c in CONFIGS_II) + " |")
+    print("|---|---|---|" + "---|" * len(CONFIGS_II))
+    for v, r in res.items():
+        a = r["acc"]
+        a0 = a[CONFIGS_II[0]]
+        print(f"| {v} | {a0['quadros']} | {fmt(a0['med_medicao'], 2)} / {fmt(a0['p90_medicao'], 2)} | "
+              + " | ".join(f"{fmt(a[c]['med_estimativa'], 2)} / {fmt(a[c]['p90_estimativa'], 2)}" for c in CONFIGS_II)
+              + " |")
+
+    # 4. atraso nos voos do V02 (medido x teoria) e consistência
+    print(f"\nAtraso nos voos do V02 ({len(flights)} voos com ≥ {VOO_MIN} quadros) e consistência (NIS médio / 2, "
+          "mediana de d²; consistente: 1 e 1,39):")
+    print("| Configuração | Quadros | Atraso medido: quadros / δv / posição | Teoria: quadros / δv / posição "
+          "| Consistência V02 | Consistência V04 |")
+    print("|---|---|---|---|---|---|")
+    lag, cons = {}, {}
+    for c in CONFIGS_II:
+        lag[c] = atraso(res["V02"]["logs"][c], flights)
+        cons[c] = {v: consistencia(res[v]["logs"][c]) for v in ("V02", "V04")}
+        L, t = lag[c], teo[c]
+        print(f"| {nome(c)} | {L['quadros']} | {fmt(L['tau'])} / {L['dv']:+.0f} px/s / {L['pos']:+.1f} px "
+              f"| {fmt(t['tau'])} / {t['vel']:+.0f} px/s / {t['pos']:+.1f} px | "
+              + " | ".join(f"{fmt(cons[c][v]['nis'], 2)} / {fmt(cons[c][v]['mediana'], 2)} ({cons[c][v]['quadros']})"
+                           for v in ("V02", "V04")) + " |")
+
+    # 5. quiques do V02
+    bq = {c: quiques(res["V02"]["logs"][c], a2) for c in CONFIGS_II}
+    faixas = [("≥ 300 px/s", 300, np.inf), ("100–300 px/s", 100, 300), ("< 100 px/s", 0, 100)]
+    kinds = [("atravessou", "atravessou"), ("escuro_mesma", "escuro e a mesma trilha"), ("nova", "trilha nova"),
+             ("sem_trilha", "sem trilha")]
+    print("\nQuiques do V02 (velocidade antes do quique pela anotação):")
+    print("| Configuração | Faixa | Quiques | " + " | ".join(n for _, n in kinds) + " | Quadros no escuro (mediana) "
+          "| Resposta em quadros (mediana) |")
+    print("|---|---|---|" + "---|" * len(kinds) + "---|---|")
+    for c in CONFIGS_II:
+        for fname, lo, hi in faixas:
+            sel = [b for b in bq[c] if lo <= b["v"] < hi]
+            cnt = Counter(b["desfecho"] for b in sel)
+            dk = [b["escuro"] for b in sel if b["desfecho"] != "atravessou"]
+            rs = [b["resposta"] for b in sel if np.isfinite(b["resposta"])]
+            print(f"| {nome(c)} | {fname} | {len(sel)} | " + " | ".join(str(cnt.get(k, 0)) for k, _ in kinds)
+                  + f" | {fmt(float(np.median(dk)) if dk else np.nan, 0)} | {fmt(float(np.median(rs)) if rs else np.nan, 0)} |")
+    sem_v = [b["q"] for b in bq[CONFIGS_II[0]] if np.isnan(b["v"])]
+    if sem_v:
+        print(f"    sem velocidade (anotação incompleta antes do quique): {sem_v}")
+
+    # 6. oclusões do experimento (iii) com cada configuração
+    if casos:
+        base = {"V02": res["V02"]["logs"][("cv", 800)], "V03": res["V03"]["logs"][("cv", 800)]}
+        clips = {"V02": Clip(V02, *V02_TRECHO), "V03": Clip(V03, *V03_TRECHO)}
+        refs = {v: clips[v].reference(base[v]) for v in clips}
+        print("\nOclusões do experimento (iii) com cada configuração: desfecho, inovação × raio da busca ao reaparecer")
+        print("| Caso | " + " | ".join(nome(c) for c in CONFIGS_II) + " |")
+        print("|---|" + "---|" * len(CONFIGS_II))
+        oc = {}
+        for cid, row in casos.items():
+            v = "V02" if cid.startswith("v02") else "V03"
+            blk = list(range(int(row["q0"]), int(row["q1"]) + 1))
+            cells = []
+            for c in CONFIGS_II:
+                r = analyze(load_log(f_oc[(cid, c)].result()), refs[v], blk, kinematic=False)
+                oc[(cid, c)] = r
+                cells.append(f"{r['desfecho']}: {fmt(r['inov_v0'])} × {fmt(r['gate_v0'])}")
+            print(f"| {cid} ({len(blk)}) | " + " | ".join(cells) + " |")
+        fig_sigma_oclusao(oc, os.path.join(out, "oclusao.png"))
+    else:
+        print("\n(Sem a tabela do experimento (iii): rode antes `experimentos.py oclusao`.)")
+
+    # 7. retomadas da mesma trilha no V04 take2 inteiro: o risco de distrator da região de busca larga
+    logs04 = {**res["V04"]["logs"], **var_logs["V04"]}
+    ret = {c: retomadas(L) for c, L in logs04.items()}
+    sus = {c: [r for r in rs if r[1] >= RETOMADA_ESCURO and r[2] > RETOMADA_SALTO] for c, rs in ret.items()}
+    print(f"\nRetomadas da mesma trilha no V04 take2 inteiro ({len(logs04[CONFIGS_II[0]]['status'])} quadros). "
+          f"Suspeitas: inovação > {RETOMADA_SALTO:g} px depois de ≥ {RETOMADA_ESCURO} quadros no escuro.")
+    print(f"| Rodada | Retomadas | Depois de ≥ {RETOMADA_ESCURO} no escuro | Raio da busca nelas ÷ raio do regime "
+          "(mediana / máx.) | Suspeitas | Acima de 60 px | Conferidas: bola / bola na mão / outro objeto |")
+    print("|---|---|---|---|---|---|---|")
+    tab, f_mos = [], []
+    for c, rs in ret.items():
+        teo_gate = semi_axes(c[0], c[1], sigma_meas_de(c), FPS, max(r[1] for r in rs) + 1)
+        longas = [r for r in rs if r[1] >= RETOMADA_ESCURO]
+        razao = [g / teo_gate[d] for _, d, _, g in longas]
+        n, sobra = conferidas(c, sus[c])
+        print(f"| {nome(c)} | {len(rs)} | {len(longas)} | {fmt(float(np.median(razao)), 2)} / {fmt(max(razao))} "
+              f"| {len(sus[c])} | {sum(r[2] > 60 for r in sus[c])} | "
+              + ("—" if n is None else f"{n['bola']} / {n['mao']} / {n['objeto']}") + " |")
+        if n is not None and (n["falta"] or sobra):
+            print(f"    {nome(c)}: a conferência não bate com a rodada. Faltam conferir "
+                  f"{sorted(q for q, *_ in sus[c] if q not in set().union(*RETOMADA_CONFERIDA[c].values()))}; "
+                  f"conferidas que não são mais suspeitas: {sorted(sobra)}")
+        cls = {q: k for k, qs in RETOMADA_CONFERIDA.get(c, {}).items() for q in qs}
+        tab += [dict(rodada=nome(c), quadro=q, escuro=d, inovacao=round(s, 1), raio=round(g, 1),
+                     conferida=cls.get(q, "")) for q, d, s, g in sus[c]]
+        mos = os.path.join(out, f"retomadas_{'_'.join(map(str, c))}.png")
+        if c in RETOMADA_CONFERIDA and sus[c] and (refazer or n["falta"] or not os.path.exists(mos)):
+            notes = {q: f"{d}esc {s:.0f}px {cls.get(q, 'NAO CONFERIDA')}" for q, d, s, _ in sus[c]}
+            f_mos.append(pool.submit(fig_suspeitas, V04["take2"], [q for q, *_ in sus[c]], res["V04"]["raw"],
+                                     res["V04"]["dets"], logs04[c], notes, mos, 70))
+    with open(os.path.join(out, "retomadas_suspeitas.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(tab[0]))
+        w.writeheader()
+        w.writerows(tab)
+
+    # 8. o candidato com outro σm e com max-dark menor
+    print(f"\n{nome(CANDIDATO)} com outro σm e com max-dark menor (erro nos quadros em que as quatro rodadas mediram "
+          "a bola):")
+    print("| Rodada | Raio da busca: regime / após 20 no escuro | V04: mediu a bola | V04: erro da estimativa "
+          "(mediana / p90) | V02: mediu a bola | V02: erro da estimativa (mediana / p90) | Consistência V02 / V04 "
+          "| Retomadas suspeitas no V04 (acima de 60 px) |")
+    print("|---|---|---|---|---|---|---|---|")
+    cand = {v: {CANDIDATO: res[v]["logs"][CANDIDATO], **var_logs[v]} for v in ("V02", "V04")}
+    cats_c = {v: {c: classify(L, res[v]["ann"], res[v]["dets"]) for c, L in cand[v].items()} for v in cand}
+    acc_c = {v: accuracy_common(cand[v], cats_c[v], res[v]["ann"]) for v in cand}
+    for c in cand["V04"]:
+        g = semi_axes(c[0], c[1], sigma_meas_de(c), FPS, 21)
+        cells = []
+        for v in ("V04", "V02"):
+            cnt, a = Counter(cats_c[v][c].values()), acc_c[v][c]
+            cells += [f"{cnt['na_bola']} ({fmt(100 * cnt['na_bola'] / sum(cnt[k] for k in vis_keys), 0)}%)",
+                      f"{fmt(a['med_estimativa'], 2)} / {fmt(a['p90_estimativa'], 2)} px"]
+        print(f"| {nome(c)} | {fmt(g[0])} / {fmt(g[20])} px | " + " | ".join(cells) + " | "
+              + " / ".join(fmt(consistencia(cand[v][c])["nis"], 2) for v in ("V02", "V04"))
+              + f" | {len(sus[c])} ({sum(r[2] > 60 for r in sus[c])}) |")
+    print(f"    ({acc_c['V04'][CANDIDATO]['quadros']} quadros comuns no V04 e {acc_c['V02'][CANDIDATO]['quadros']} no V02)")
+    for fu in f_mos:
+        fu.result()
+    pool.shutdown()
+
+    # 9. figuras
+    fig_sigma_serie(res["V02"]["logs"], a2, d2, os.path.join(out, "serie.png"))
+    cov = {}
+    for c in CONFIGS_II:
+        cnt = Counter(res["V04"]["cats"][c].values())
+        cov[c] = 100 * cnt["na_bola"] / sum(cnt[k] for k in vis_keys)
+    fig_sigma_resumo(teo, trem, lag, cov, res["V04"]["acc"], os.path.join(out, "resumo.png"))
+    os.makedirs(FIG_RELATORIO, exist_ok=True)
+    for name in FIGS_SIGMA_D:
+        if os.path.exists(os.path.join(out, name)):
+            shutil.copy(os.path.join(out, name), os.path.join(FIG_RELATORIO, f"sigma_d_{name}"))
+    print(f"\nTabelas e figuras em {out} (as do relatório também em {FIG_RELATORIO})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="exp", required=True)
     for name, desc in (("oclusao", "(iii) oclusão proposital com o anteparo virtual"),
-                       ("anotacao", "conferência da referência manual e rastreador x anotação")):
+                       ("anotacao", "conferência da referência manual e rastreador x anotação"),
+                       ("sigma_d", "(ii) ruído de processo (elefante x peixinho-dourado) e CV x CA")):
         p = sub.add_parser(name, help=desc)
         p.add_argument("--refazer", action="store_true", help="roda o track.py de novo mesmo se já houver log")
     args = ap.parse_args()
-    if args.exp == "oclusao":
-        exp_oclusao(args.refazer)
-    elif args.exp == "anotacao":
-        exp_anotacao(args.refazer)
+    {"oclusao": exp_oclusao, "anotacao": exp_anotacao, "sigma_d": exp_sigma_d}[args.exp](args.refazer)
 
 
 if __name__ == "__main__":
