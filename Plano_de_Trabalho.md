@@ -33,9 +33,9 @@ Legenda: ✅ pronto · ⚠️ falta ajustar ou escrever · ❌ falta fazer
 | R5 | Falha de detecção: só predição por N quadros no máximo, depois retoma; região de busca vinda da covariância prevista | `BallTracker` em `src/tracker.py`, com gating χ² 99% e troca por bola nova durante o escuro | ✅ `--max-dark 30` (0,5 s), justificado em `relatorio/fundamentacao.md` | A |
 | R6 | Vídeo: medição azul, predição vermelha, estimativa laranja, trajetória, aviso de "no escuro" | `track.py` desenha tudo | ✅ · ⚠️ o ponto laranja some sobre a bola laranja | B |
 | R7(i) | Trajetória bruta × filtrada | Gráficos + métricas | ❌ | A |
-| R7(ii) | ≥ 3 valores de Σd (teimoso, intermediário, nervoso), discussão elefante × peixinho-dourado | 3 valores de `--sigma-proc` | ❌ | A |
+| R7(ii) | ≥ 3 valores de Σd (teimoso, intermediário, nervoso), discussão elefante × peixinho-dourado | 3 valores de `--sigma-proc` nos modelos CV e CA | ✅ `src/experimentos.py sigma_d`, `relatorio/resultados.md` · ⚠️ decidir o padrão com B (recomendação: CA 6000, max-dark 20) | A |
 | R7(iii) | ≥ 1 oclusão proposital de 10 a 30 quadros | **Anteparo virtual** sobre os clipes gravados (não há regravação) + oclusões naturais do V04 | ✅ `src/experimentos.py oclusao`, conferido com a anotação | B implementa, A analisa |
-| R7(métricas) | Erro contra referência à mão, variância, atraso, quadros recuperados | `anotacoes/` (Pessoa B) + `src/experimentos.py anotacao` | ✅ anotação conferida e rastreador × anotação · ⚠️ usar em (i) e (ii) · ⚠️ corrigir 16 quadros da anotação | B anota, A calcula |
+| R7(métricas) | Erro contra referência à mão, variância, atraso, quadros recuperados | `anotacoes/` (Pessoa B) + `src/experimentos.py anotacao` | ✅ anotação conferida e rastreador × anotação · ✅ usada em (ii) · ⚠️ usar em (i) · ⚠️ corrigir 16 quadros da anotação | B anota, A calcula |
 | R8 | Python/OpenCV/NumPy, ≥ 15 fps a 640×480, sem rastreador pronto nem rede neural | ~85 fps a 960×540 | ✅ · ⚠️ medir e registrar a 640 | B |
 | E1 | Relatório PDF de 4 a 6 páginas | — | ❌ | Seções divididas |
 | E2 | Código público + README (rodar com vídeo gravado) + vídeos da dupla (ou link) | Repositório `micaiasdev/Filtro-de-Kalman` (público); README de ping-pong | ⚠️ falta o link dos vídeos | B |
@@ -123,9 +123,9 @@ Conclusão, divisão de tarefas, revisão cruzada e aula cruzada (seção 6).
 |---|---|
 | Anotar a referência com `annotate.py`: passagem do V03 (quadros ~180–330), V02 take2, marcando os quiques com `k`, e 2 ou 3 jogadas do V04. Entregar os CSVs em `anotacoes/` ✅ (conferida em `relatorio/resultados.md`, seção "Referência manual") | B |
 | Corrigir a anotação: V02 q532–552 (cliques fora da bola) e q554–558 (bola à vista marcada invisível); V04 q11114 e q11495 (bola à vista no ar, borrada, marcada invisível). Combinar com A a convenção para a bola na mão, na raquete ou saindo do quadro (hoje marcada invisível). Imagens: `output/experimentos/anotacao/suspeitas_*.png` | B |
-| `src/experimentos.py`: lê os `log.csv` e as anotações e gera gráficos e tabelas em `output/experimentos/` ✅ (`oclusao` e `anotacao`) | A |
+| `src/experimentos.py`: lê os `log.csv` e as anotações e gera gráficos e tabelas em `output/experimentos/` ✅ (`oclusao`, `anotacao` e `sigma_d`) | A |
 | **(i)** x(t) e y(t) bruto × filtrado; erro médio × referência; variância em torno da reta (bola rolando) | A |
-| **(ii)** 3 valores de `--sigma-proc` (ex.: 100, 800, 5000): variância, erro, atraso em quadros e comportamento no quique (V02) | A |
+| **(ii)** 3 valores de `--sigma-proc` (ex.: 100, 800, 5000): variância, erro, atraso em quadros e comportamento no quique (V02) ✅ (`src/experimentos.py sigma_d`, `relatorio/resultados.md`): CV 100, 800 e 5000 e CA 200, 6000 e 80.000, com as oclusões do (iii) e as retomadas no escuro do V04; o CA 6000 também com σm 1 e 4 e max-dark 20 | A |
 | **(iii)** Anteparo virtual com larguras que escondem a bola por ~10, 20, 30 e mais de 30 quadros (V03, V02 e V04): erro da predição, quadros recuperados, se reencontrou a bola e em quantos quadros; mostrar onde falha (oclusão longa, quique atrás do anteparo). Complementar com as oclusões naturais do V04 ✅ (`src/experimentos.py oclusao`, `relatorio/resultados.md`), conferido com a referência manual (`experimentos.py anotacao`) | A |
 
 **Pronto quando:** `output/experimentos/` responde (i), (ii) e (iii) com números.

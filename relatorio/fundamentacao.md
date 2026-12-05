@@ -86,6 +86,13 @@ G = [dt³/6, dt²/2, dt]ᵀ por eixo.
 ~2 a 5 m/s², abaixo da gravidade (9,8 m/s² ≈ 1600 a 3700 px/s² na imagem). Por isso, no ar, o
 modelo CV com σ = 800 deve atrasar um pouco em relação à parábola. O experimento (ii) varia σ.
 
+**Conferido no experimento (ii)** (`resultados.md`). Nos voos do V02, o CV 800 atrasa 3,8 quadros
+(−127 px/s), exatamente o que a simulação prevê para a gravidade medida ali (2072 px/s²). No
+modelo CA, σ é o jerk, em px/s³. Os valores testados (200, 6000 e 80.000 px/s³) deixam passar
+para a estimativa o mesmo ruído que o CV com 100, 800 e 5000 px/s². O CA não atrasa sob a
+gravidade, mas o erro da aceleração estimada entra na predição com t², e por isso a região de
+busca no escuro cresce mais rápido do que no CV.
+
 ## 6. As equações do filtro
 **Predição** (sempre, a cada quadro):
 
@@ -230,9 +237,32 @@ Erro nos 121 quadros em que os quatro σm mediram a bola; a medição crua do de
   (σd, σm).
 
 **Limitações.** A consistência depende do par (σd, σm), e aqui σd ficou fixo em 800. O ganho do
-filtro depende da razão entre os dois (índice de manobra λ = σd·dt²/σm). O σm deve ser conferido
-de novo depois do experimento (ii), que varia σd. A anotação cobre só 2 jogadas de um take do
-V04 (~18 s): "nenhum distrator" vale para essas jogadas.
+filtro depende da razão entre os dois (índice de manobra λ = σd·dt²/σm). Por isso o σm foi
+conferido de novo no experimento (ii), que varia σd (abaixo). A anotação cobre só 2 jogadas de um
+take do V04 (~18 s): "nenhum distrator" vale para essas jogadas.
+
+**Depois do experimento (ii)** (`resultados.md`).
+- **Consistência quadro a quadro.** A razão E|r|²/E tr(Σr) das tabelas acima é uma razão entre
+  somas: equivale a uma média dos d² ponderada pelo tamanho de Σr, dominada pelos quadros de
+  incerteza grande (trilhas jovens, retomadas depois do escuro). O teste usual é o NIS quadro a
+  quadro: d² = rᵀ·Σr⁻¹·r em cada quadro medido, com média 2 se o filtro for consistente
+  (NIS/2 ≈ 1). Com o CV 800 e σm = 2, NIS/2 = 1,21 (take1), 1,48 (take2) e 1,43 (take3): o filtro
+  é um pouco confiante demais no jogo, por causa dos quiques e das rebatidas. A escolha não muda.
+- **σm com o modelo CA** (CA 6000, o CA com o mesmo ruído do CV 800; V04 take2 e V02):
+
+| σm (px) | Raio da busca | V04: a trilha mediu a bola | V04: erro da estimativa (mediana / p90) | NIS/2: V02 / V04 |
+|---|---|---|---|---|
+| 1 | 4 px | 74% | 1,4 / 2,8 px | 0,33 / 0,61 |
+| **2** | **8 px** | **79%** | **1,7 / 3,2 px** | **0,25 / 0,51** |
+| 4 | 15 px | 85% | 2,9 / 5,4 px | 0,24 / 0,54 |
+
+  - A troca é a mesma do CV: com σm maior, a trilha mede mais quadros e a estimativa erra mais.
+  - Sem o atraso do CV, o NIS fica abaixo de 1 com qualquer σm. As inovações têm cauda pesada:
+    são minúsculas na maioria dos quadros (detector preciso, modelo certo) e enormes nos quiques e
+    rebatidas, e o gating corta justamente a cauda. Nenhuma gaussiana com um único σm descreve as
+    duas partes. Com o CV 800, era o atraso do modelo que inflava a inovação típica e levava a
+    razão para perto de 1. Com o CA, o teste de consistência deixa de servir para escolher o σm.
+  - **σm = 2 fica**, também com o CA: é o meio da troca entre cobertura e precisão.
 
 ## 9. Escolha de max-dark
 `max_dark` é o número máximo de quadros seguidos em que a trilha confirmada segue só com a
@@ -324,6 +354,14 @@ depois de mais de 15 quadros tinham saltos de 38 a 120 px entre predição e med
   passa de 25% para 35% dos quadros.
 - No experimento (iii), oclusões com mais de 30 quadros são rodadas com `--max-dark` maior, para
   mostrar onde a predição falha.
+
+**Com o modelo CA (experimento (ii), `resultados.md`).** A região de busca do CA 6000 chega aos
+~80 px do CV 800 com 30 quadros já com 20 quadros no escuro (85 px). As trilhas jovens, que ainda
+carregam a incerteza inicial da aceleração (±1000 px/s²), ficam com raios até 2,7 vezes maiores
+que o do regime. Pelo critério desta seção, o max-dark que corresponde ao CA 6000 é **20 quadros**.
+Rodando o CA 6000 com max-dark 20 no V04 take2, as retomadas suspeitas (salto acima de 30 px
+depois de 4 ou mais quadros no escuro) caem de 11 para 6, e as acima de 60 px, de 6 para 1, sem
+mudar a cobertura nos trechos anotados do V04.
 
 ## 10. Validação da implementação
 O enunciado exige que o filtro seja implementado pela equipe. Para mostrar que as equações da §6
