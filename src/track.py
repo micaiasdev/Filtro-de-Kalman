@@ -1,10 +1,13 @@
 """Rastreamento da bola: captura -> detecção -> predição -> gating -> correção -> visualização.
 
 Uso:
-    python src/track.py files/V04_pontos_take1_60fps.MOV [--model cv|ca]
-                        [--sigma-proc 800] [--sigma-meas 2] [--max-dark 30]
+    python src/track.py files/V04_pontos_take1_60fps.MOV [--model ca|cv]
+                        [--sigma-proc 6000] [--sigma-meas 2] [--max-dark 20]
                         [--width 960] [--anteparo x0,y0,x1,y1] [--show]
     python src/track.py 0 --show          # webcam (comece com a cena vazia)
+
+Padrão: modelo CA, σd = 6000 px/s³, σm = 2 px, max-dark 20, escolhidos no experimento (ii)
+(relatorio/resultados.md). Com --model cv, o padrão passa a σd = 800 px/s² e max-dark 30.
 
 Os primeiros 30 quadros (cena vazia) ensinam ao detector o laranja que fica
 parado na cena; depois o vídeo é processado do início.
@@ -30,6 +33,12 @@ from tracker import BallTracker
 
 BLUE, RED, ORANGE, GRAY = (255, 0, 0), (0, 0, 255), (0, 165, 255), (160, 160, 160)
 BLACK, ANTEPARO_COLOR = (0, 0, 0), (120, 120, 120)
+
+# Padrões de cada modelo. O σd tem unidade diferente em cada um (px/s² no CV, px/s³ no CA), e o
+# max-dark acompanha o crescimento da região de busca no escuro (relatorio/fundamentacao.md §9).
+# O CV 800 e o CA 6000 deixam passar o mesmo ruído para a estimativa; o CA é o padrão desde o
+# experimento (ii).
+PADROES = {"ca": dict(sigma_proc=6000.0, max_dark=20), "cv": dict(sigma_proc=800.0, max_dark=30)}
 
 
 def draw(frame, out, trail, info, max_dark):
@@ -94,22 +103,31 @@ def scale_rect(rect, src_size, dst_size):
     return sx0, sy0, sx1, sy1
 
 
-def main():
+def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("video", help="caminho do vídeo ou índice da webcam (0)")
-    ap.add_argument("--model", choices=["cv", "ca"], default="cv")
-    ap.add_argument("--sigma-proc", type=float, default=800.0,
-                    help="ruído de processo (px/s² no CV, px/s³ no CA)")
+    ap.add_argument("--model", choices=["cv", "ca"], default="ca",
+                    help="ca: aceleração constante (padrão); cv: velocidade constante")
+    ap.add_argument("--sigma-proc", type=float, default=None,
+                    help="ruído de processo: px/s³ no CA (padrão 6000), px/s² no CV (padrão 800)")
     ap.add_argument("--sigma-meas", type=float, default=2.0, help="ruído do detector (px)")
-    ap.add_argument("--max-dark", type=int, default=30,
-                    help="máx. de quadros só com predição (justificativa: relatorio/fundamentacao.md)")
+    ap.add_argument("--max-dark", type=int, default=None,
+                    help="máx. de quadros só com predição: 20 no CA, 30 no CV (relatorio/fundamentacao.md §9)")
     ap.add_argument("--width", type=int, default=960, help="largura de processamento (px)")
     ap.add_argument("--anteparo", type=parse_anteparo, default=None,
                     help="oclusão virtual x0,y0,x1,y1 em pixels da imagem original")
     ap.add_argument("--out", default="output")
     ap.add_argument("--show", action="store_true")
     ap.add_argument("--no-video", action="store_true", help="não grava o vídeo (só o log)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    for k, v in PADROES[args.model].items():   # o que não foi passado vem do padrão do modelo
+        if getattr(args, k) is None:
+            setattr(args, k, v)
+    return args
+
+
+def main():
+    args = parse_args()
 
     src = int(args.video) if args.video.isdigit() else args.video
     cap = cv2.VideoCapture(src)
