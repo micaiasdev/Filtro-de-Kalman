@@ -111,6 +111,10 @@ SRC = os.path.dirname(os.path.abspath(__file__))
 WIDTH, FPS, BALL_MM = 960, 60.0, 40.0
 OUT = os.path.join("output", "experimentos")
 FIG_RELATORIO = os.path.join("relatorio", "figuras")       # figuras que vão para o relatório (versionadas)
+# Configuração comum das rodadas (a do cabeçalho de relatorio/resultados.md), fixada aqui em vez de vir dos
+# padrões do track.py, que mudaram depois do (ii): assim os números registrados continuam reproduzíveis.
+# Cada rodada passa só o que varia, e o argparse fica com a última ocorrência de cada opção.
+COMUM = ["--model", "cv", "--sigma-proc", 800, "--sigma-meas", 2, "--max-dark", 30]
 FIGS_OCLUSAO = ["erro_v03_rolando.png", "erro_v02_voo.png", "serie_v02_quique.png", "serie_v03_parada.png",
                 "cena_v03_30.png", "cena_v02_apice_12.png", "v04_falhas_naturais.png"]
 
@@ -195,13 +199,13 @@ TRACO_NIVEL = [":", "-", "--"]
 
 # ============================================================== utilidades
 def run_track(video, out_dir, extra=(), refazer=False):
-    """Roda o track.py (sem vídeo) e devolve o caminho do log.csv. Reaproveita a
-    rodada anterior, a não ser que refazer=True."""
+    """Roda o track.py (sem vídeo) com a configuração COMUM mais as opções de extra, e
+    devolve o caminho do log.csv. Reaproveita a rodada anterior, a não ser que refazer=True."""
     logs = glob.glob(os.path.join(out_dir, "*", "log.csv"))
     if logs and not refazer:
         return logs[0]
     cmd = [sys.executable, os.path.join(SRC, "track.py"), video, "--no-video", "--out", out_dir,
-           *map(str, extra)]
+           *map(str, COMUM), *map(str, extra)]
     subprocess.run(cmd, check=True, capture_output=True)
     return glob.glob(os.path.join(out_dir, "*", "log.csv"))[0]
 
