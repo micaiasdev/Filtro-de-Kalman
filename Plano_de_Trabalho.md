@@ -29,14 +29,15 @@ Legenda: ✅ pronto · ⚠️ falta ajustar ou escrever · ❌ falta fazer
 | R1 | Dupla, divisão de tarefas no relatório, os dois explicam qualquer parte | Este plano + "aula cruzada" (seção 6) | ⚠️ | Ambos |
 | R2 | Captura própria (vídeos públicos só como complemento) | V01–V04 são da dupla. A OSAI é só teste complementar | ✅ | — |
 | R3 | Detector com técnica da disciplina | HSV + abertura/fechamento + centroide (`src/detector.py`) | ✅ código · ⚠️ justificar a faixa HSV | B |
-| R4 | Kalman da dupla: x, D, M, Σd e Σm explícitos e justificados, estado `[px, py, vx, vy]`, validado contra `cv2.KalmanFilter` | `src/kalman.py` + `tests/test_kalman.py` (coincide até 1e-10) | ✅ código · ⚠️ justificativa escrita | A |
+| R4 | Kalman da dupla: x, D, M, Σd e Σm explícitos e justificados, estado `[px, py, vx, vy]`, validado contra `cv2.KalmanFilter` | `src/kalman.py` + `tests/test_kalman.py` (coincide até 1e-10) | ✅ código · ✅ justificativa escrita em `relatorio/fundamentacao.md` | A |
 | R5 | Falha de detecção: só predição por N quadros no máximo, depois retoma; região de busca vinda da covariância prevista | `BallTracker` em `src/tracker.py`, com gating χ² 99% e troca por bola nova durante o escuro | ✅ `--max-dark 20` (0,33 s) com o CA 6000, o padrão, e 30 (0,5 s) com o CV 800, justificados em `relatorio/fundamentacao.md` §9 | A |
-| R6 | Vídeo: medição azul, predição vermelha, estimativa laranja, trajetória, aviso de "no escuro" | `track.py` desenha tudo | ✅ · ⚠️ o ponto laranja some sobre a bola laranja | B |
+| R6 | Vídeo: medição azul, predição vermelha, estimativa laranja, trajetória, aviso de "no escuro" | `track.py` desenha tudo | ✅ · ✅ contorno preto no ponto laranja, para ele não sumir sobre a bola | B |
 | R7(i) | Trajetória bruta × filtrada | Gráficos + métricas | ✅ `src/experimentos.py trajetoria`, `relatorio/resultados.md` (2026-12-05) | A |
 | R7(ii) | ≥ 3 valores de Σd (teimoso, intermediário, nervoso), discussão elefante × peixinho-dourado | 3 valores de `--sigma-proc` nos modelos CV e CA | ✅ `src/experimentos.py sigma_d`, `relatorio/resultados.md` · ✅ novo padrão do `track.py`: CA 6000, max-dark 20 (2026-12-05) · ⚠️ avisar B, porque muda o vídeo da entrega | A |
 | R7(iii) | ≥ 1 oclusão proposital de 10 a 30 quadros | **Anteparo virtual** sobre os clipes gravados (não há regravação) + oclusões naturais do V04 | ✅ `src/experimentos.py oclusao`, conferido com a anotação | B implementa, A analisa |
 | R7(métricas) | Erro contra referência à mão, variância, atraso, quadros recuperados | `anotacoes/` (Pessoa B) + `src/experimentos.py anotacao` | ✅ anotação conferida e rastreador × anotação · ✅ usada em (i) e (ii) · ⚠️ corrigir 16 quadros da anotação | B anota, A calcula |
 | R8 | Python/OpenCV/NumPy, ≥ 15 fps a 640×480, sem rastreador pronto nem rede neural | ~85 fps a 960×540 | ✅ · ⚠️ medir e registrar a 640 | B |
+| O1 | Relatório da Opção 01: comparação CV × CA, efeito de Σd na suavidade e no atraso, comportamento em oclusões de diferentes durações e **erro da predição a k quadros** | (ii) compara CV × CA e o efeito de Σd; (iii) cobre as oclusões. O erro a k quadros é uma tarefa da Fase 2 | ✅ CV × CA, Σd e oclusões · ❌ erro da predição a k quadros | A |
 | E1 | Relatório PDF de 4 a 6 páginas | — | ❌ | Seções divididas |
 | E2 | Código público + README (rodar com vídeo gravado) + vídeos da dupla (ou link) | Repositório `micaiasdev/Filtro-de-Kalman` (público); README de ping-pong | ⚠️ falta o link dos vídeos | B |
 | E3 | Vídeo de 1 a 3 min com sobreposições e trecho de oclusão | — | ❌ | B |
@@ -99,17 +100,17 @@ Conclusão, divisão de tarefas, revisão cruzada e aula cruzada (seção 6).
 - `annotate.py` não descarta quadros e marca **quique** (`k`) e **rede** (`r`), já pensando no placar.
 - README reescrito para o ping-pong.
 - **Pendente:**
-  - fazer o commit e o push;
+  - fazer o commit e o push ✅ (PR #1);
   - decidir se o PDF do enunciado deve continuar no repositório público;
   - colocar o link dos vídeos.
 
 ### Fase 1: pipeline mínimo, sem gravação (≈ 2–3 dias)
 | Tarefa | Dono |
 |---|---|
-| **Anteparo virtual** no `track.py` (`--anteparo x0,y0,x1,y1`): retângulo cinza pintado antes do detector, testado na passagem do V03 *(código implementado em `pessoa-b/anteparo`; falta testar no V03)* | B |
+| **Anteparo virtual** no `track.py` (`--anteparo x0,y0,x1,y1`): retângulo cinza pintado antes do detector, testado na passagem do V03 ✅ (na main desde 2026-12-03; usado no experimento (iii) no V03 e no V02 e conferido por `tests/test_anteparo.py`) | B |
 | Mover `BallTracker` para `src/tracker.py`, para os dois não editarem o mesmo arquivo ✅ | A |
 | Registrar a faixa HSV (tabela bola × pele × presilha × parede) e salvar imagens intermediárias: quadro, máscara, máscara após a morfologia | B |
-| Justificar "todos os componentes + gating" em vez de "maior componente", mostrando no V04 que o maior seria braço ou raquete | B |
+| Justificar "todos os componentes + gating" em vez de "maior componente", mostrando no V04 que o maior seria braço ou raquete. O experimento (i) já dá o número: no V04 take2 inteiro, o maior componente não era o candidato medido em 0,8% dos quadros; no q11239, conferido na imagem, era o cabo da raquete | B |
 | Visualização: contorno preto no ponto laranja da estimativa ✅ | B |
 | Medir o fps com `--width 640` e anotar a máquina | B |
 | Escrever a justificativa de x, D(dt), M, Σd = G·σ²·Gᵀ e Σm = σm²·I, e citar o teste contra o OpenCV ✅ (`relatorio/fundamentacao.md`) | A |
@@ -127,8 +128,9 @@ Conclusão, divisão de tarefas, revisão cruzada e aula cruzada (seção 6).
 | **(i)** x(t) e y(t) bruto × filtrado; erro médio × referência; variância em torno da reta (bola rolando) ✅ (`src/experimentos.py trajetoria`, `relatorio/resultados.md`): bruta = maior componente do detector, filtradas = CA 6000 e CV 800; também a variância em torno da parábola e o tremor, quadros recuperados e perdidos pelo filtro e o atraso nos voos | A |
 | **(ii)** 3 valores de `--sigma-proc` (ex.: 100, 800, 5000): variância, erro, atraso em quadros e comportamento no quique (V02) ✅ (`src/experimentos.py sigma_d`, `relatorio/resultados.md`): CV 100, 800 e 5000 e CA 200, 6000 e 80.000, com as oclusões do (iii) e as retomadas no escuro do V04; o CA 6000 também com σm 1 e 4 e max-dark 20 | A |
 | **(iii)** Anteparo virtual com larguras que escondem a bola por ~10, 20, 30 e mais de 30 quadros (V03, V02 e V04): erro da predição, quadros recuperados, se reencontrou a bola e em quantos quadros; mostrar onde falha (oclusão longa, quique atrás do anteparo). Complementar com as oclusões naturais do V04 ✅ (`src/experimentos.py oclusao`, `relatorio/resultados.md`), conferido com a referência manual (`experimentos.py anotacao`) | A |
+| **Erro da predição a k quadros** (pedido no relatório da Opção 01): a partir da estimativa de um quadro, prever a posição k quadros à frente só com o modelo, sem medir, e comparar com a anotação; CV 800 × CA 6000; erro por k, separando a bola rolando (V03), os voos e quiques (V02) e o jogo (V04); comparar o erro com a incerteza prevista pela covariância. Opcional, como na extensão sugerida do PDF: prever onde a bola cruza uma linha (a da rede, por exemplo) | A |
 
-**Pronto quando:** `output/experimentos/` responde (i), (ii) e (iii) com números.
+**Pronto quando:** `output/experimentos/` responde (i), (ii), (iii) e o erro a k quadros com números.
 
 ### Fase 3: entregáveis mínimos (≈ 2–3 dias) ← **ENTREGA MÍNIMA**
 | Tarefa | Dono |
@@ -152,7 +154,7 @@ Para dar ponto, o sistema precisa saber **onde a bola quicou**: em qual lado, no
 ### Fase 5: eventos (≈ 3–4 dias)
 | Tarefa | Dono |
 |---|---|
-| Comparar velocidade × aceleração constante no V02 (gravidade como aceleração constante), que é o que a Opção 01 pede | A |
+| Comparar velocidade × aceleração constante no V02 (gravidade como aceleração constante), que é o que a Opção 01 pede ✅ feito no experimento (ii) (`relatorio/resultados.md`): CV e CA em três níveis de Σd, com o atraso nos voos e os quiques do V02 | A |
 | `src/eventos.py`, que olha a trilha do Kalman a cada quadro e detecta:<br>• **quique:** a bola descia e passa a subir, sobre o tampo<br>• **rebatida:** mudança brusca de direção perto de um jogador<br>• **rede:** a bola volta antes de passar da rede<br>• **chão:** a bola passa abaixo do tampo<br>• **bola parada:** na mão, fim de jogada | A |
 | Validar os quiques e a rede: com a **OSAI** (eventos anotados, 120 fps, vista lateral), com o V02 (quiques contados) e com as anotações `k`/`r` dos nossos clipes. Métricas: acertos, falsos alarmes, atraso | A |
 | Variante do detector para a **bola branca** da OSAI (outra faixa HSV), para testar o pipeline completo lá | B |
@@ -209,5 +211,6 @@ futuro**, mais rápido que o vídeo.
 - [ ] Vídeos da dupla junto do código ou por link
 - [ ] Vídeo de 1 a 3 min com um trecho de oclusão
 - [ ] Tabelas e gráficos de (i), (ii) e (iii), com números
+- [ ] Erro da predição a k quadros, que o relatório da Opção 01 pede
 - [ ] fps ≥ 15 a 640×480 registrado
 - [ ] Os dois ensaiaram as perguntas da seção 6
