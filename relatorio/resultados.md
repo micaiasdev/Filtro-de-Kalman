@@ -2,7 +2,10 @@
 
 Configuração comum, salvo indicação: modelo de velocidade constante (CV), σd = 800 px/s²,
 σm = 2 px, max-dark = 30 quadros, largura de processamento 960 px, vídeos a 60 fps.
-Escolha desses valores: `relatorio/fundamentacao.md` (§8 e §9).
+Escolha desses valores: `relatorio/fundamentacao.md` (§8 e §9). Era o padrão do `track.py` até o
+experimento (ii). Depois dele, o padrão passou a ser o modelo CA com σd = 6000 px/s³ e
+max-dark = 20 (Discussão do (ii)). O `experimentos.py` fixa a configuração comum em cada rodada,
+então os números abaixo continuam reproduzíveis.
 
 ## Referência manual (anotação da Pessoa B)
 
@@ -470,7 +473,7 @@ bola com a trilha já estabelecida:
 - **A cobertura cresce com o σd,** e nos níveis teimoso e intermediário o CA cobre mais que o CV:
   no V04, 10 e 6 pontos percentuais a mais. No nível nervoso, empatam.
 - **Nenhuma configuração fica mais perto da anotação do que a medição crua.** As mais próximas são
-  as nervosas (K perto de 1: quase copiam a medição) e as CA (sem atraso). O CV 800, padrão atual,
+  as nervosas (K perto de 1: quase copiam a medição) e as CA (sem atraso). O CV 800, padrão até aqui,
   tem no V04 mais que o dobro do p90 da medição (5,0 contra 2,3 px): é o atraso.
 - Nos trechos anotados, nenhuma configuração mediu outro objeto, exceto o CA 80000 num quadro
   (q336), e todas as trilhas novas conferíveis nasceram na bola.
@@ -609,7 +612,7 @@ os jogadores.)
   trilha nova.
 
 ### O candidato: CA 6000 com outro σm e outro max-dark
-O CA 6000 é o CA com o mesmo ruído do CV 800, o padrão atual. Ficaram duas perguntas:
+O CA 6000 é o CA com o mesmo ruído do CV 800, o padrão até aqui. Ficaram duas perguntas:
 - O σm = 2, escolhido com o CV 800 (`fundamentacao.md` §8), continua bom sem o atraso?
 - O max-dark de 30 quadros foi escolhido pelo raio de busca do CV 800 no fim do escuro (~80 px,
   §9). No CA 6000, o raio chega a esse tamanho em 20 quadros. O max-dark deve acompanhar?
@@ -673,11 +676,11 @@ erro do CA 6000 difere um pouco do da tabela das seis configurações.)
    (o CV 800 tem 1). Com números tão pequenos, é na prática o mesmo risco.
 6. **O σm continua em 2.** Com o CA, o σm troca precisão por cobertura do mesmo jeito que com o CV,
    e o teste de consistência deixou de servir para escolhê-lo.
-7. **Recomendação: modelo CA, σd = 6000 px/s³, σm = 2 px, max-dark 20.** Em relação ao padrão
-   atual (CV 800, max-dark 30): mais cobertura, p90 do erro de 5,0 para 3,1 px, sem atraso e com a
-   bola reencontrada no ápice, com o mesmo risco de distrator. O custo são as oclusões de 21 a
-   30 quadros, que passam a terminar com uma trilha nova. A decisão é combinada com a Pessoa B,
-   porque muda os padrões do `track.py` usados no vídeo da entrega.
+7. **Decisão: modelo CA, σd = 6000 px/s³, σm = 2 px, max-dark 20, o novo padrão do `track.py`.**
+   Em relação ao padrão anterior (CV 800, max-dark 30): mais cobertura, p90 do erro de 5,0 para
+   3,1 px, sem atraso e com a bola reencontrada no ápice, com o mesmo risco de distrator. O custo são
+   as oclusões de 21 a 30 quadros, que passam a terminar com uma trilha nova. O CV 800 continua
+   disponível com `--model cv`, que já traz σd = 800 e max-dark 30.
 
 ### Limitações
 - A conferência das retomadas é visual, feita por uma pessoa, num único take (V04 take2, ~3 min).

@@ -12,7 +12,7 @@ estará no próximo quadro e uma medida de confiança nessa predição. O filtro
 as três coisas, desde que o movimento e o ruído sejam aproximadamente lineares e gaussianos.
 
 ## 2. Vetor de estado
-Modelo principal, **velocidade constante (CV)**:
+Modelo de partida, **velocidade constante (CV)**:
 
     x = [px, py, vx, vy]ᵀ        (px, py em pixels; vx, vy em px/s)
 
@@ -23,7 +23,9 @@ Modelo principal, **velocidade constante (CV)**:
   etapa: a câmera está na diagonal, e a escala muda ao longo da mesa (a bola de 40 mm tem
   ~6,5 px no fundo e ~15 px na frente). A conversão para a mesa fica para a homografia (Fase 4).
 
-Modelo alternativo, **aceleração constante (CA)**: x = [px, py, vx, vy, ax, ay]ᵀ.
+Modelo adotado depois do experimento (ii) (§3), **aceleração constante (CA)**:
+x = [px, py, vx, vy, ax, ay]ᵀ. A aceleração também não é medida: o filtro a deduz de como a
+velocidade muda de um quadro para o outro.
 
 ## 3. Modelo de movimento: D(dt)
 Cinemática em um intervalo dt:
@@ -40,7 +42,7 @@ Cinemática em um intervalo dt:
 O dt é o tempo real entre quadros (1/60 s nos nossos clipes, 1/120 s na base OSAI, irregular na
 webcam), e D é recalculada a cada passo.
 
-**Por que velocidade constante.** A 60 fps, dt ≈ 16,7 ms. Nesse intervalo a velocidade da bola
+**Por que começar com velocidade constante.** A 60 fps, dt ≈ 16,7 ms. Nesse intervalo a velocidade da bola
 quase não muda, exceto em eventos curtos (quique, rebatida, rede). Tudo o que o modelo não
 descreve (gravidade, atrito, quiques) é tratado como **aceleração aleatória não modelada**, que
 entra em Σd. O modelo CV tem só 4 estados, converge com poucas medições e reage bem a mudanças
@@ -53,7 +55,20 @@ parábola no ar e deve reduzir o atraso nesse trecho. Em troca:
   do que no CV;
 - durante a oclusão, a predição extrapola uma aceleração estimada com ruído, e o erro cresce com t².
 
-A comparação CV × CA é feita nos experimentos.
+**Escolha, depois do experimento (ii): modelo CA, σd = 6000 px/s³** (padrão do `track.py`;
+`resultados.md`). O CA 6000 deixa passar para a estimativa o mesmo ruído que o CV 800 e tem a mesma
+região de busca em regime (~8 px). Com isso, a comparação isola o modelo. O CA não atrasa no ar (o
+CV 800 atrasa 3,8 quadros), mede mais quadros com a bola (79% contra 73% no V04), erra menos (p90
+de 3,1 contra 5,0 px) e reencontra a bola escondida perto do ápice. Os custos previstos acima
+apareceram assim:
+- as trilhas jovens, que ainda estão aprendendo a aceleração, têm região de busca maior;
+- no quique, os dois modelos atravessam os mesmos 16 dos 34 quiques do V02; nos outros, o CA troca
+  de trilha um pouco mais (16 contra 13 trilhas novas);
+- no escuro, a região de busca cresce mais rápido, o que pede um max-dark menor (§9), e a bola
+  rolando escondida por muito tempo é extrapolada pior (103 contra 25 px em 30 quadros).
+
+O CV continua disponível (`--model cv`, com σd = 800 e max-dark 30). As análises de σm (§8) e de
+max-dark (§9) foram feitas com ele e depois conferidas com o CA.
 
 ## 4. Modelo de medição: M e Σm
 O detector mede só a posição:
@@ -92,6 +107,13 @@ modelo CA, σ é o jerk, em px/s³. Os valores testados (200, 6000 e 80.000 px/s
 para a estimativa o mesmo ruído que o CV com 100, 800 e 5000 px/s². O CA não atrasa sob a
 gravidade, mas o erro da aceleração estimada entra na predição com t², e por isso a região de
 busca no escuro cresce mais rápido do que no CV.
+
+**Ordem de grandeza (CA, σ = 6000 px/s³, o padrão).** A cada quadro, a perturbação de 1σ é de
+~100 px/s² na aceleração (0,8 px/s na velocidade e 0,005 px na posição). As perturbações de quadros
+diferentes são independentes, então em 1 s a aceleração pode mudar ~100·√60 ≈ 770 px/s², cerca de
+um terço da gravidade medida no V02. Isso dá folga para a gravidade aparente mudar com a
+profundidade, já que a escala da imagem muda ao longo da mesa. Não dá folga para o quique, que
+inverte a velocidade num quadro.
 
 ## 6. As equações do filtro
 **Predição** (sempre, a cada quadro):
@@ -343,7 +365,7 @@ depois de mais de 15 quadros tinham saltos de 38 a 120 px entre predição e med
   que a bola para atrás do anteparo. As diferenças aparecem só depois, em outros movimentos do
   clipe.
 
-**Escolha: max-dark = 30 quadros (0,5 s a 60 fps).**
+**Escolha com o CV 800: max-dark = 30 quadros (0,5 s a 60 fps).**
 - Com a correção, um max-dark maior não custa mais quadros medidos: a bola nova não espera.
 - 30 quadros cobrem as oclusões naturais curtas (mão, corpo) e as larguras de ~10, 20 e 30
   quadros do experimento (iii).
@@ -355,13 +377,16 @@ depois de mais de 15 quadros tinham saltos de 38 a 120 px entre predição e med
 - No experimento (iii), oclusões com mais de 30 quadros são rodadas com `--max-dark` maior, para
   mostrar onde a predição falha.
 
-**Com o modelo CA (experimento (ii), `resultados.md`).** A região de busca do CA 6000 chega aos
+**Com o modelo CA, adotado no experimento (ii): max-dark = 20 quadros (0,33 s), o padrão do
+`track.py`** (`resultados.md`). A região de busca do CA 6000 chega aos
 ~80 px do CV 800 com 30 quadros já com 20 quadros no escuro (85 px). As trilhas jovens, que ainda
 carregam a incerteza inicial da aceleração (±1000 px/s²), ficam com raios até 2,7 vezes maiores
 que o do regime. Pelo critério desta seção, o max-dark que corresponde ao CA 6000 é **20 quadros**.
 Rodando o CA 6000 com max-dark 20 no V04 take2, as retomadas suspeitas (salto acima de 30 px
 depois de 4 ou mais quadros no escuro) caem de 11 para 6, e as acima de 60 px, de 6 para 1, sem
-mudar a cobertura nos trechos anotados do V04.
+mudar a cobertura nos trechos anotados do V04. O custo: oclusões de 21 a 30 quadros, que o CV 800
+atravessava com a mesma trilha, passam a terminar com uma trilha nova, 2 a 3 quadros depois de a
+bola reaparecer.
 
 ## 10. Validação da implementação
 O enunciado exige que o filtro seja implementado pela equipe. Para mostrar que as equações da §6

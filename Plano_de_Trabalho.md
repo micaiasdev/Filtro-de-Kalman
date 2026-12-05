@@ -30,10 +30,10 @@ Legenda: ✅ pronto · ⚠️ falta ajustar ou escrever · ❌ falta fazer
 | R2 | Captura própria (vídeos públicos só como complemento) | V01–V04 são da dupla. A OSAI é só teste complementar | ✅ | — |
 | R3 | Detector com técnica da disciplina | HSV + abertura/fechamento + centroide (`src/detector.py`) | ✅ código · ⚠️ justificar a faixa HSV | B |
 | R4 | Kalman da dupla: x, D, M, Σd e Σm explícitos e justificados, estado `[px, py, vx, vy]`, validado contra `cv2.KalmanFilter` | `src/kalman.py` + `tests/test_kalman.py` (coincide até 1e-10) | ✅ código · ⚠️ justificativa escrita | A |
-| R5 | Falha de detecção: só predição por N quadros no máximo, depois retoma; região de busca vinda da covariância prevista | `BallTracker` em `src/tracker.py`, com gating χ² 99% e troca por bola nova durante o escuro | ✅ `--max-dark 30` (0,5 s), justificado em `relatorio/fundamentacao.md` | A |
+| R5 | Falha de detecção: só predição por N quadros no máximo, depois retoma; região de busca vinda da covariância prevista | `BallTracker` em `src/tracker.py`, com gating χ² 99% e troca por bola nova durante o escuro | ✅ `--max-dark 20` (0,33 s) com o CA 6000, o padrão, e 30 (0,5 s) com o CV 800, justificados em `relatorio/fundamentacao.md` §9 | A |
 | R6 | Vídeo: medição azul, predição vermelha, estimativa laranja, trajetória, aviso de "no escuro" | `track.py` desenha tudo | ✅ · ⚠️ o ponto laranja some sobre a bola laranja | B |
 | R7(i) | Trajetória bruta × filtrada | Gráficos + métricas | ❌ | A |
-| R7(ii) | ≥ 3 valores de Σd (teimoso, intermediário, nervoso), discussão elefante × peixinho-dourado | 3 valores de `--sigma-proc` nos modelos CV e CA | ✅ `src/experimentos.py sigma_d`, `relatorio/resultados.md` · ⚠️ decidir o padrão com B (recomendação: CA 6000, max-dark 20) | A |
+| R7(ii) | ≥ 3 valores de Σd (teimoso, intermediário, nervoso), discussão elefante × peixinho-dourado | 3 valores de `--sigma-proc` nos modelos CV e CA | ✅ `src/experimentos.py sigma_d`, `relatorio/resultados.md` · ✅ novo padrão do `track.py`: CA 6000, max-dark 20 (2026-12-05) · ⚠️ avisar B, porque muda o vídeo da entrega | A |
 | R7(iii) | ≥ 1 oclusão proposital de 10 a 30 quadros | **Anteparo virtual** sobre os clipes gravados (não há regravação) + oclusões naturais do V04 | ✅ `src/experimentos.py oclusao`, conferido com a anotação | B implementa, A analisa |
 | R7(métricas) | Erro contra referência à mão, variância, atraso, quadros recuperados | `anotacoes/` (Pessoa B) + `src/experimentos.py anotacao` | ✅ anotação conferida e rastreador × anotação · ✅ usada em (ii) · ⚠️ usar em (i) · ⚠️ corrigir 16 quadros da anotação | B anota, A calcula |
 | R8 | Python/OpenCV/NumPy, ≥ 15 fps a 640×480, sem rastreador pronto nem rede neural | ~85 fps a 960×540 | ✅ · ⚠️ medir e registrar a 640 | B |
@@ -114,7 +114,7 @@ Conclusão, divisão de tarefas, revisão cruzada e aula cruzada (seção 6).
 | Medir o fps com `--width 640` e anotar a máquina | B |
 | Escrever a justificativa de x, D(dt), M, Σd = G·σ²·Gᵀ e Σm = σm²·I, e citar o teste contra o OpenCV ✅ (`relatorio/fundamentacao.md`) | A |
 | Medir o Σm: bola parada (V01) e bola rolando (desvio em relação à reta, na passagem do V03) ✅ σm = 2 px (`src/medir_ruido.py`) | A |
-| Aumentar o `--max-dark` (ex.: 40) e justificar pelo crescimento da região de busca ✅ 30, depois de corrigir a trilha fantasma que bloqueava a bola nova (`src/tracker.py`) | A |
+| Aumentar o `--max-dark` (ex.: 40) e justificar pelo crescimento da região de busca ✅ 30, depois de corrigir a trilha fantasma que bloqueava a bola nova (`src/tracker.py`); 20 com o CA 6000, depois do experimento (ii) | A |
 
 **Pronto quando:** o anteparo virtual funciona e o `track.py` gera o vídeo com as 3 cores e o aviso de "no escuro".
 
@@ -178,7 +178,7 @@ futuro**, mais rápido que o vídeo.
 ## 5. Entregas entre os dois
 
 - **B → A:** anteparo virtual (Fase 1), CSVs de referência (Fase 2), `mesa.json` (Fase 4), `pontos_V04.csv` (Fase 6).
-- **A → B:** valores finais de `--sigma-proc`, `--sigma-meas` e `--max-dark` (fim da Fase 2), gráficos para o vídeo, eventos e placar para desenhar (Fases 5–6).
+- **A → B:** valores finais de `--sigma-proc`, `--sigma-meas` e `--max-dark` (fim da Fase 2) ✅ viraram o padrão do `track.py` em 2026-12-05 (CA, σd = 6000, σm = 2, max-dark 20), gráficos para o vídeo, eventos e placar para desenhar (Fases 5–6).
 
 ---
 
