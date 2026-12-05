@@ -4,6 +4,27 @@ Uso:
     python src/experimentos.py oclusao [--refazer]
     python src/experimentos.py anotacao [--refazer]
     python src/experimentos.py sigma_d [--refazer]      (depois dos dois acima)
+    python src/experimentos.py trajetoria [--refazer]   (depois do anotacao)
+
+(i) Trajetória bruta do detector x trajetória filtrada
+------------------------------------------------------
+A trajetória bruta é a do detector sozinho: em cada quadro, o centroide do
+maior componente conectado (a medição definida no enunciado), sem filtro e sem
+região de busca. A filtrada é a estimativa do rastreador (medindo ou só
+predizendo, no escuro), com os padrões do track.py para cada modelo depois do
+(ii): CA 6000 com max-dark 20 e CV 800 com max-dark 30 (CONFIGS_I).
+    1. variância da posição na bola rolando (V03): desvio perpendicular à
+       reta e à parábola ajustadas à trajetória (como no medir_ruido.py) e o
+       tremor std(Δ²)/√6. Separa o que a trajetória tem de curva real (lente,
+       perspectiva), que o filtro deve manter, do ruído, que ele deve cortar;
+    2. cobertura e erro médio contra a anotação, nos quadros com a bola
+       visível (V03, V02, V04): quantos quadros cada trajetória tem perto da
+       bola, os quadros que o filtro recupera (o detector não achou nada e a
+       predição está na bola) e os que perde (o detector achou a bola, mas a
+       região de busca a recusou); o erro com o filtro medindo e no escuro;
+    3. atraso introduzido pelo filtro nos voos do V02 (como no (ii));
+    4. no V04 take2 inteiro: quantos quadros têm mais de um candidato e se o
+       maior componente é o candidato que a trilha mede.
 
 (ii) Ruído de processo: elefante x peixinho-dourado, e CV x CA
 ---------------------------------------------------------------
@@ -103,7 +124,7 @@ import numpy as np  # noqa: E402
 from crescimento_busca import semi_axes  # noqa: E402
 from detector import ColorBallDetector  # noqa: E402
 from kalman import KalmanFilter  # noqa: E402
-from medir_ruido import detect_all  # noqa: E402
+from medir_ruido import detect_all, perp_residual  # noqa: E402
 from track import ANTEPARO_COLOR, scale_rect  # noqa: E402
 from tracker import CHI2_99  # noqa: E402
 
@@ -189,6 +210,11 @@ RETOMADA_CONFERIDA = {
     # as 6 do CA 6000 com até 20 quadros no escuro: mesmo quadro, mesmo trecho no escuro e mesma inovação
     ("ca", 6000, "md20"): dict(bola={8019, 8163}, mao={6017, 9217}, objeto={1102, 2882}),
 }
+# ---- (i) trajetória bruta x filtrada. As filtradas são os padrões do track.py para cada modelo depois do (ii)
+# (modelo, σd, max-dark), fixados aqui para os números continuarem reproduzíveis se os padrões mudarem.
+CONFIGS_I = [("cv", 800, 30), ("ca", 6000, 20)]
+JANELAS_I = {"V03": (180, 331), "V02": (395, 481), "V04": (11180, 11331)}   # trechos da figura x(t), y(t)
+FIGS_TRAJETORIA = ["xy.png", "residuo.png"]
 # cores das figuras novas: paleta categórica validada (ordem fixa) e tinta/grade recessivas
 SERIE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
@@ -1624,16 +1650,291 @@ def exp_sigma_d(refazer):
     print(f"\nTabelas e figuras em {out} (as do relatório também em {FIG_RELATORIO})")
 
 
+# ============================================================== experimento (i)
+def nome_i(cfg):
+    """("ca", 6000, 20) -> "CA 6000"."""
+    return f"{cfg[0].upper()} {cfg[1]:g}"
+
+
+def maior(cands):
+    """Trajetória bruta num quadro: o candidato de maior área (o centroide do maior componente conectado, a
+    medição do enunciado), sem filtro e sem região de busca. None se o detector não achou nada."""
+    return max(cands, key=lambda c: c[2]) if cands else None
+
+
+def filtrada(log):
+    """Trajetória filtrada: quadro -> (x, y, medindo?) nos quadros em que a trilha tem estimativa, medindo
+    (medido, nova_trilha) ou só predizendo (no_escuro)."""
+    return {k: (log["est_x"][k], log["est_y"][k], s != "no_escuro") for k, s in enumerate(log["status"])
+            if s in ("medido", "nova_trilha", "no_escuro")}
+
+
+def desvios(P):
+    """Variância da posição de uma trajetória (n×2, quadros seguidos): desvio-padrão perpendicular à reta e
+    à parábola ajustadas a ela (medir_ruido.perp_residual) e o tremor std(Δ²)/√6 (média quadrática dos dois
+    eixos), que mede só a parte que muda de um quadro para o outro."""
+    d2 = P[2:] - 2 * P[1:-1] + P[:-2]
+    return dict(reta=float(perp_residual(P, 1).std()), parabola=float(perp_residual(P, 2).std()),
+                tremor=float(np.sqrt(np.mean(d2.var(axis=0) / 6))))
+
+
+def residuo_comum(ref, trajs, degree=2):
+    """Desvio perpendicular de cada trajetória (n×2) à parábola ajustada à trajetória de referência: todas
+    contra a mesma curva, para comparar no gráfico."""
+    c = ref.mean(0)
+    _, _, vt = np.linalg.svd(ref - c)
+    coef = np.polyfit((ref - c) @ vt[0], (ref - c) @ vt[1], degree)
+    return [(P - c) @ vt[1] - np.polyval(coef, (P - c) @ vt[0]) for P in trajs]
+
+
+def comparar(traj, ann):
+    """Uma trajetória ({quadro: (x, y, medindo?)}) contra a anotação. Com a bola visível: os quadros com
+    ponto, os perto da bola (até R_BOLA) e o erro (média, mediana, quadros) em todos, medindo e no escuro.
+    Com a bola invisível: os pontos medidos (falsos positivos). A predição no escuro não conta como falso
+    positivo: prever onde está a bola escondida é o papel do filtro."""
+    err = {k: float(np.hypot(traj[k][0] - a[1], traj[k][1] - a[2])) for k, a in ann.items() if a[0] and k in traj}
+    resumo = lambda v: (float(np.mean(v)), float(np.median(v)), len(v)) if v else (np.nan, np.nan, 0)  # noqa: E731
+    return dict(visiveis=sum(1 for a in ann.values() if a[0]), com=set(err),
+                perto={k for k, e in err.items() if e <= R_BOLA}, todos=resumo(list(err.values())),
+                medindo=resumo([e for k, e in err.items() if traj[k][2]]),
+                escuro=resumo([e for k, e in err.items() if not traj[k][2]]),
+                falsos=sum(1 for k, a in ann.items() if not a[0] and k in traj and traj[k][2]))
+
+
+def residuos_voo(log, dets, flights):
+    """Nos voos do V02: erro ao longo da gravidade, (posição − parábola do voo)·â, da trajetória bruta e da
+    filtrada (só nos quadros medindo), por quadros desde o quique. Negativo: a posição ficou para trás, do
+    lado oposto ao da aceleração."""
+    out = []
+    for frames, k0, cx, cy in flights:
+        acc = 2 * np.array([cx[0], cy[0]])
+        ah = acc / np.linalg.norm(acc)
+        rows = []
+        for k in range(k0 + 2, frames[-1] + 1):
+            t = (k - k0) / FPS
+            p = np.array([np.polyval(cx, t), np.polyval(cy, t)])
+            b = maior(dets[k])
+            rb = (np.array(b[:2]) - p) @ ah if b is not None else np.nan
+            rf = ((np.array([log["est_x"][k], log["est_y"][k]]) - p) @ ah
+                  if log["status"][k] in ("medido", "nova_trilha") else np.nan)
+            rows.append((k - k0, rb, rf))
+        out.append(np.array(rows))
+    return out
+
+
+def fig_trajetoria_xy(res, path, cfg=CONFIGS_I[1]):
+    """x(t) e y(t): a trajetória bruta (detector) e a filtrada, na bola rolando (V03), nos voos e quiques
+    (V02) e numa jogada (V04)."""
+    titulos = {"V03": "V03, bola rolando", "V02": "V02, voos e quiques", "V04": "V04, jogada"}
+    fig, axes = plt.subplots(3, 2, figsize=(11, 8.6))
+    col = COR_MODELO[cfg[0]]
+    for i, v in enumerate(("V03", "V02", "V04")):
+        r, (a, b) = res[v], JANELAS_I[v]
+        ks = np.arange(a, b)
+        bruta = {k: maior(r["dets"][k]) for k in ks}
+        kb = [k for k in ks if bruta[k] is not None]
+        L = r["logs"][cfg]
+        st = np.array(L["status"])[ks]
+        ev = [k for k in ks if k in r["raw"] and r["raw"][k][3]]
+        for j, eixo in enumerate(("x", "y")):
+            ax = axes[i, j]
+            for q in ev:
+                ax.axvline(q, color=AXIS, lw=0.8, zorder=0)
+            vals = [bruta[k][j] for k in kb]
+            ax.plot(kb, vals, "o", ms=2.6, color="#9e9e9e", zorder=1)
+            est = L[f"est_{eixo}"][ks]
+            ax.plot(ks, np.where(np.isin(st, ["medido", "nova_trilha"]), est, np.nan), "-", color=col, lw=1.5,
+                    zorder=2)
+            dark, new = st == "no_escuro", st == "nova_trilha"
+            ax.plot(ks[dark], est[dark], "x", ms=4, mew=1.1, color=col, zorder=3)
+            ax.plot(ks[new], est[new], "s", ms=5.5, mfc="none", mec=INK, mew=1.0, zorder=4)
+            pad = 0.12 * (max(vals) - min(vals)) + 5          # limites pela bruta: a predição no escuro pode sair
+            ax.set_ylim(min(vals) - pad, max(vals) + pad)
+            if eixo == "y":
+                ax.invert_yaxis()                             # y da imagem cresce para baixo
+            ax.set_title(f"{titulos[v]}: {eixo}(t)", fontsize=9.5, loc="left")
+            ax.set_ylabel(f"{eixo} (px, largura 960)")
+            style(ax)
+    for ax in axes[2]:
+        ax.set_xlabel("quadro")
+    h = [plt.Line2D([], [], ls="", marker="o", ms=4, color="#9e9e9e"), plt.Line2D([], [], color=col, lw=1.5),
+         plt.Line2D([], [], ls="", marker="x", ms=5, mew=1.1, color=col),
+         plt.Line2D([], [], ls="", marker="s", ms=5.5, mfc="none", mec=INK), plt.Line2D([], [], color=AXIS, lw=0.8)]
+    fig.legend(h, ["bruta (detector, maior componente)", f"filtrada ({nome_i(cfg)}, medindo)",
+                   "filtrada, só predição (no escuro)", "trilha nova", "quique ou rede anotado"],
+               loc="lower center", ncol=5, fontsize=8, frameon=False)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def fig_trajetoria_residuo(res, flights, path):
+    """(a) V03: desvio perpendicular à parábola ajustada à trajetória bruta; (b) V02: erro ao longo da
+    gravidade nos voos, por quadros desde o quique (o atraso do CV)."""
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.0))
+    r3, ks = res["V03"], list(range(*V03_TREMOR))
+    B = np.array([maior(r3["dets"][k])[:2] for k in ks])
+    F = [np.array([[r3["logs"][c]["est_x"][k], r3["logs"][c]["est_y"][k]] for k in ks]) for c in CONFIGS_I]
+    rb, *rf = residuo_comum(B, [B] + F)
+    ax = axes[0]
+    ax.plot(ks, rb, "-o", ms=2.6, lw=0.7, color="#9e9e9e", label="bruta (detector)")
+    for c, rr in zip(CONFIGS_I, rf):
+        ax.plot(ks, rr, "-", lw=1.6, color=COR_MODELO[c[0]], label=f"filtrada {nome_i(c)}")
+    ax.axhline(0, color=AXIS, lw=0.8, zorder=0)
+    todos = np.concatenate([rb, *rf])
+    ax.set_ylim(todos.min() - 0.05, todos.max() + 0.16)          # espaço para a legenda em cima
+    ax.set_xlabel("quadro")
+    ax.set_ylabel("desvio perpendicular (px)")
+    ax.set_title("V03, bola rolando: desvio perpendicular à parábola\nda trajetória bruta", fontsize=9.5, loc="left")
+    ax.legend(fontsize=7.5, frameon=False, loc="upper left", ncol=3)
+    style(ax)
+    ax = axes[1]
+    d2 = res["V02"]["dets"]
+    for s in residuos_voo(res["V02"]["logs"][CONFIGS_I[0]], d2, flights):    # a bruta é a mesma nas duas rodadas
+        ax.plot(s[:, 0], s[:, 1], "o", ms=2.2, color="#9e9e9e", zorder=1)
+    for c in CONFIGS_I:
+        por_quadro = {}
+        for s in residuos_voo(res["V02"]["logs"][c], d2, flights):
+            ax.plot(s[:, 0], s[:, 2], "-", lw=0.7, alpha=0.35, color=COR_MODELO[c[0]], zorder=2)
+            for x, y in s[:, [0, 2]]:
+                if not np.isnan(y):
+                    por_quadro.setdefault(int(x), []).append(y)
+        xs = sorted(por_quadro)
+        ax.plot(xs, [np.median(por_quadro[x]) for x in xs], "-", lw=2.2, color=COR_MODELO[c[0]], zorder=3,
+                label=f"filtrada {nome_i(c)} (mediana dos voos)")
+    ax.plot([], [], "o", ms=3, color="#9e9e9e", label="bruta (detector)")
+    ax.axhline(0, color=AXIS, lw=0.8, zorder=0)
+    ax.set_xlabel("quadros desde o quique")
+    ax.set_ylabel("erro ao longo da gravidade (px)")
+    ax.set_title(f"V02, {len(flights)} voos: posição − parábola do voo, na direção da\naceleração "
+                 "(negativo: atrasada)", fontsize=9.5, loc="left")
+    ax.legend(fontsize=7.5, frameon=False, loc="upper left")
+    style(ax)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def exp_trajetoria(refazer):
+    out = os.path.join(OUT, "trajetoria")
+    runs = os.path.join(out, "runs")
+    os.makedirs(runs, exist_ok=True)
+    os.makedirs(os.path.join(OUT, "anotacao"), exist_ok=True)     # cache dos candidatos, o mesmo do anotacao
+    pool = ThreadPoolExecutor(max_workers=6)
+    f_log = {(v, c): pool.submit(run_track, video, os.path.join(runs, f"{v}_{c[0]}{c[1]}_md{c[2]}"),
+                                 ["--model", c[0], "--sigma-proc", c[1], "--max-dark", c[2]], refazer)
+             for v, (video, _) in ANOT.items() for c in CONFIGS_I}
+    f_det = {v: pool.submit(detections, video, os.path.join(OUT, "anotacao", f"det_{v}.pkl"), refazer)
+             for v, (video, _) in ANOT.items()}
+    res = {}
+    for v, (video, path) in ANOT.items():
+        raw = load_anot(path, video_width(video))
+        bad = ANOT_ERRADA.get(v, set()) | ANOT_AMBIGUA.get(v, set())
+        ann = {k: a for k, a in raw.items() if k not in bad}
+        dets = f_det[v].result()
+        logs = {c: load_log(f_log[(v, c)].result()) for c in CONFIGS_I}
+        trajs = {"bruta": {k: (b[0], b[1], True) for k, b in enumerate(map(maior, dets)) if b is not None}}
+        trajs.update({c: filtrada(logs[c]) for c in CONFIGS_I})
+        res[v] = dict(raw=raw, ann=ann, dets=dets, logs=logs, cmp={t: comparar(T, ann) for t, T in trajs.items()})
+    pool.shutdown()
+    rotulo = lambda t: "bruta (detector)" if t == "bruta" else f"filtrada {nome_i(t)}"  # noqa: E731
+
+    # 1. variância da posição na bola rolando (V03), com a trilha estabelecida nas duas rodadas
+    r3, ks = res["V03"], list(range(*V03_TREMOR))
+    if any(maior(r3["dets"][k]) is None or any(r3["logs"][c]["status"][k] != "medido" for c in CONFIGS_I)
+           for k in ks):
+        raise SystemExit(f"V03 q{ks[0]}–{ks[-1]}: falta medição em algum quadro; o desvio precisa de quadros seguidos")
+    P = {"bruta": np.array([maior(r3["dets"][k])[:2] for k in ks])}
+    P.update({c: np.array([[r3["logs"][c]["est_x"][k], r3["logs"][c]["est_y"][k]] for k in ks]) for c in CONFIGS_I})
+    P["anotacao"] = np.array([r3["ann"][k][1:3] for k in ks])
+    var = {t: desvios(p) for t, p in P.items()}
+    print(f"\nVariância da posição na bola rolando (V03 q{ks[0]}–{ks[-1]}, {len(ks)} quadros seguidos):")
+    print("| Trajetória | Desvio em torno da reta | Desvio em torno da parábola | Tremor, std(Δ²)/√6 |")
+    print("|---|---|---|---|")
+    for t, d in var.items():
+        nm = "anotação (clique)" if t == "anotacao" else rotulo(t)
+        print(f"| {nm} | {fmt(d['reta'], 3)} px | {fmt(d['parabola'], 3)} px | {fmt(d['tremor'], 3)} px |")
+
+    # 2. cobertura e erro contra a anotação, nos quadros com a bola visível
+    print("\nCobertura nos quadros com a bola visível (perto: até 10 px da anotação). Recuperados: o detector não "
+          "achou nada e a filtrada está perto da bola; perdidos: a bruta está perto da bola e a filtrada não.")
+    print("| Vídeo | Bola visível | Trajetória | Com ponto | Perto da bola | Recuperados / perdidos "
+          "| Pontos medidos com a bola invisível |")
+    print("|---|---|---|---|---|---|---|")
+    tab = []
+    for v, r in res.items():
+        cb = r["cmp"]["bruta"]
+        for t, cm in r["cmp"].items():
+            rec, perd = (cm["perto"] - cb["com"], cb["perto"] - cm["perto"]) if t != "bruta" else (set(), set())
+            pct = lambda n: f"{n} ({fmt(100 * n / cm['visiveis'], 0)}%)"  # noqa: E731
+            print(f"| {v} | {cm['visiveis']} | {rotulo(t)} | {pct(len(cm['com']))} | {pct(len(cm['perto']))} | "
+                  + ("—" if t == "bruta" else f"{len(rec)} / {len(perd)}") + f" | {cm['falsos']} |")
+            tab.append(dict(video=v, trajetoria=rotulo(t), visiveis=cm["visiveis"], com_ponto=len(cm["com"]),
+                            perto=len(cm["perto"]), recuperados=len(rec), perdidos=len(perd), falsos=cm["falsos"],
+                            **{f"{p}_{s}": round(cm[p][i], 3) for p in ("todos", "medindo", "escuro")
+                               for i, s in enumerate(("media", "mediana", "quadros"))}))
+    print("\nErro contra a anotação, média / mediana (quadros), nos quadros com a bola visível:")
+    print("| Vídeo | Trajetória | Todos os quadros com ponto | Filtro medindo | Filtro no escuro (só predição) |")
+    print("|---|---|---|---|---|")
+    cel = lambda e: f"{fmt(e[0], 2)} / {fmt(e[1], 2)} px ({e[2]})" if e[2] else "—"  # noqa: E731
+    for v, r in res.items():
+        for t, cm in r["cmp"].items():
+            print(f"| {v} | {rotulo(t)} | {cel(cm['todos'])} | " + ("—" if t == "bruta" else cel(cm["medindo"]))
+                  + f" | {'—' if t == 'bruta' else cel(cm['escuro'])} |")
+    with open(os.path.join(out, "cobertura_erro.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(tab[0]))
+        w.writeheader()
+        w.writerows(tab)
+    with open(os.path.join(out, "variancia.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["trajetoria", "reta", "parabola", "tremor"])
+        for t, d in var.items():
+            w.writerow(["anotacao" if t == "anotacao" else rotulo(t), *(round(d[s], 4) for s in ("reta", "parabola",
+                                                                                                  "tremor"))])
+
+    # 3. atraso introduzido pelo filtro nos voos do V02 (a bruta não tem memória: atraso zero)
+    flights = voos(res["V02"]["ann"], res["V02"]["dets"])
+    print(f"\nAtraso nos voos do V02 ({len(flights)} voos; quadros medidos com a trilha medindo no anterior):")
+    print("| Trajetória | Quadros | Atraso: quadros / δv / posição |")
+    print("|---|---|---|")
+    print("| bruta (detector) | — | 0 (o detector não tem memória) |")
+    for c in CONFIGS_I:
+        L = atraso(res["V02"]["logs"][c], flights)
+        print(f"| {rotulo(c)} | {L['quadros']} | {fmt(L['tau'])} / {L['dv']:+.0f} px/s / {L['pos']:+.1f} px |")
+
+    # 4. V04 take2 inteiro: mais de um candidato, e o maior componente é o que a trilha mede?
+    d4 = res["V04"]["dets"]
+    nc = Counter(min(len(c), 3) for c in d4)
+    print(f"\nV04 take2 inteiro ({len(d4)} quadros): candidatos 0 / 1 / 2 / 3 ou mais: "
+          + " / ".join(f"{nc[i]} ({fmt(100 * nc[i] / len(d4), 1)}%)" for i in range(4)))
+    for c in CONFIGS_I:
+        L = res["V04"]["logs"][c]
+        med = [k for k, s in enumerate(L["status"]) if s == "medido"]
+        dif = [k for k in med if np.hypot(maior(d4[k])[0] - L["meas_x"][k], maior(d4[k])[1] - L["meas_y"][k]) > 0.05]
+        print(f"    {rotulo(c)}: mediu em {len(med)} quadros; o maior componente não era o candidato medido em "
+              f"{len(dif)} ({fmt(100 * len(dif) / len(med), 1)}%)")
+
+    # 5. figuras
+    fig_trajetoria_xy(res, os.path.join(out, "xy.png"))
+    fig_trajetoria_residuo(res, flights, os.path.join(out, "residuo.png"))
+    os.makedirs(FIG_RELATORIO, exist_ok=True)
+    for name in FIGS_TRAJETORIA:
+        shutil.copy(os.path.join(out, name), os.path.join(FIG_RELATORIO, f"trajetoria_{name}"))
+    print(f"\nTabelas e figuras em {out} (as do relatório também em {FIG_RELATORIO})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="exp", required=True)
     for name, desc in (("oclusao", "(iii) oclusão proposital com o anteparo virtual"),
                        ("anotacao", "conferência da referência manual e rastreador x anotação"),
-                       ("sigma_d", "(ii) ruído de processo (elefante x peixinho-dourado) e CV x CA")):
+                       ("sigma_d", "(ii) ruído de processo (elefante x peixinho-dourado) e CV x CA"),
+                       ("trajetoria", "(i) trajetória bruta do detector x filtrada")):
         p = sub.add_parser(name, help=desc)
         p.add_argument("--refazer", action="store_true", help="roda o track.py de novo mesmo se já houver log")
     args = ap.parse_args()
-    {"oclusao": exp_oclusao, "anotacao": exp_anotacao, "sigma_d": exp_sigma_d}[args.exp](args.refazer)
+    {"oclusao": exp_oclusao, "anotacao": exp_anotacao, "sigma_d": exp_sigma_d,
+     "trajetoria": exp_trajetoria}[args.exp](args.refazer)
 
 
 if __name__ == "__main__":
