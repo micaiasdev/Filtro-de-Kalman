@@ -1,4 +1,4 @@
-"""Testa o anteparo virtual (--anteparo) e o contorno preto na estimativa.
+"""Testa o anteparo virtual (--anteparo), o contorno preto na estimativa e os padrões do track.py.
 
 Gera um vídeo sintético com uma bola laranja rolando em frente a um fundo
 uniforme e executa src/track.py com e sem --anteparo, conferindo o log.csv
@@ -17,7 +17,19 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-from track import ANTEPARO_COLOR, BLACK, ORANGE, draw, parse_anteparo, scale_rect  # noqa: E402
+from track import ANTEPARO_COLOR, BLACK, ORANGE, draw, parse_anteparo, parse_args, scale_rect  # noqa: E402
+
+
+def test_padroes_por_modelo():
+    a = parse_args(["v.mp4"])
+    assert (a.model, a.sigma_proc, a.sigma_meas, a.max_dark) == ("ca", 6000.0, 2.0, 20)
+    a = parse_args(["v.mp4", "--model", "cv"])
+    assert (a.sigma_proc, a.max_dark) == (800.0, 30)
+    a = parse_args(["v.mp4", "--model", "cv", "--sigma-proc", "5000", "--max-dark", "40"])
+    assert (a.sigma_proc, a.max_dark) == (5000.0, 40)
+    # o experimentos.py passa a configuração comum e depois o que varia: vale a última ocorrência
+    a = parse_args(["v.mp4", "--model", "cv", "--sigma-proc", "800", "--max-dark", "30", "--model", "ca"])
+    assert (a.model, a.sigma_proc, a.max_dark) == ("ca", 800.0, 30)
 
 
 def test_parse_and_scale():
@@ -72,12 +84,13 @@ def test_end_to_end_anteparo():
         out_dir = os.path.join(tmp, "out")
         make_synthetic_video(vid)
 
-        base_cmd = [sys.executable, track_py, vid, "--out", out_dir, "--max-dark", "30"]
+        base_cmd = [sys.executable, track_py, vid, "--out", out_dir,
+                    "--model", "ca", "--sigma-proc", "6000", "--max-dark", "30"]
         subprocess.run(base_cmd + ["--no-video"], check=True)
         subprocess.run(base_cmd + ["--anteparo", "840,200,1120,880"], check=True)
 
-        rows_clean = read_log(os.path.join(out_dir, "bola_cv_800", "log.csv"))
-        rows_ant = read_log(os.path.join(out_dir, "bola_cv_800_ant_840_200_1120_880", "log.csv"))
+        rows_clean = read_log(os.path.join(out_dir, "bola_ca_6000", "log.csv"))
+        rows_ant = read_log(os.path.join(out_dir, "bola_ca_6000_ant_840_200_1120_880", "log.csv"))
 
         assert len(rows_clean) == 150
         assert len(rows_ant) == 150
@@ -96,7 +109,7 @@ def test_end_to_end_anteparo():
         assert any(r["status"] == "medido" and int(r["frame"]) > last_dark for r in rows_ant)
 
         # Vídeo gerado deve exibir o retângulo cinza do anteparo.
-        cap = cv2.VideoCapture(os.path.join(out_dir, "bola_cv_800_ant_840_200_1120_880", "video.mp4"))
+        cap = cv2.VideoCapture(os.path.join(out_dir, "bola_ca_6000_ant_840_200_1120_880", "video.mp4"))
         assert cap.isOpened()
         ok, frame = cap.read()
         cap.release()
@@ -107,6 +120,7 @@ def test_end_to_end_anteparo():
 
 
 if __name__ == "__main__":
+    test_padroes_por_modelo()
     test_parse_and_scale()
     test_draw_black_outline()
     test_end_to_end_anteparo()

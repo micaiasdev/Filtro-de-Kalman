@@ -30,12 +30,12 @@ Legenda: ✅ pronto · ⚠️ falta ajustar ou escrever · ❌ falta fazer
 | R2 | Captura própria (vídeos públicos só como complemento) | V01–V04 são da dupla. A OSAI é só teste complementar | ✅ | — |
 | R3 | Detector com técnica da disciplina | HSV + abertura/fechamento + centroide (`src/detector.py`) | ✅ código · ⚠️ justificar a faixa HSV | B |
 | R4 | Kalman da dupla: x, D, M, Σd e Σm explícitos e justificados, estado `[px, py, vx, vy]`, validado contra `cv2.KalmanFilter` | `src/kalman.py` + `tests/test_kalman.py` (coincide até 1e-10) | ✅ código · ⚠️ justificativa escrita | A |
-| R5 | Falha de detecção: só predição por N quadros no máximo, depois retoma; região de busca vinda da covariância prevista | `BallTracker` em `src/tracker.py`, com gating χ² 99% e troca por bola nova durante o escuro | ✅ `--max-dark 30` (0,5 s), justificado em `relatorio/fundamentacao.md` | A |
+| R5 | Falha de detecção: só predição por N quadros no máximo, depois retoma; região de busca vinda da covariância prevista | `BallTracker` em `src/tracker.py`, com gating χ² 99% e troca por bola nova durante o escuro | ✅ `--max-dark 20` (0,33 s) com o CA 6000, o padrão, e 30 (0,5 s) com o CV 800, justificados em `relatorio/fundamentacao.md` §9 | A |
 | R6 | Vídeo: medição azul, predição vermelha, estimativa laranja, trajetória, aviso de "no escuro" | `track.py` desenha tudo | ✅ · ⚠️ o ponto laranja some sobre a bola laranja | B |
-| R7(i) | Trajetória bruta × filtrada | Gráficos + métricas | ❌ | A |
-| R7(ii) | ≥ 3 valores de Σd (teimoso, intermediário, nervoso), discussão elefante × peixinho-dourado | 3 valores de `--sigma-proc` | ❌ | A |
-| R7(iii) | ≥ 1 oclusão proposital de 10 a 30 quadros | **Anteparo virtual** sobre os clipes gravados (não há regravação) + oclusões naturais do V04 | ❌ | B implementa, A analisa |
-| R7(métricas) | Erro contra referência à mão, variância, atraso, quadros recuperados | `src/annotate.py` (pronto) + script de experimentos | ❌ | B anota, A calcula |
+| R7(i) | Trajetória bruta × filtrada | Gráficos + métricas | ✅ `src/experimentos.py trajetoria`, `relatorio/resultados.md` (2026-12-05) | A |
+| R7(ii) | ≥ 3 valores de Σd (teimoso, intermediário, nervoso), discussão elefante × peixinho-dourado | 3 valores de `--sigma-proc` nos modelos CV e CA | ✅ `src/experimentos.py sigma_d`, `relatorio/resultados.md` · ✅ novo padrão do `track.py`: CA 6000, max-dark 20 (2026-12-05) · ⚠️ avisar B, porque muda o vídeo da entrega | A |
+| R7(iii) | ≥ 1 oclusão proposital de 10 a 30 quadros | **Anteparo virtual** sobre os clipes gravados (não há regravação) + oclusões naturais do V04 | ✅ `src/experimentos.py oclusao`, conferido com a anotação | B implementa, A analisa |
+| R7(métricas) | Erro contra referência à mão, variância, atraso, quadros recuperados | `anotacoes/` (Pessoa B) + `src/experimentos.py anotacao` | ✅ anotação conferida e rastreador × anotação · ✅ usada em (i) e (ii) · ⚠️ corrigir 16 quadros da anotação | B anota, A calcula |
 | R8 | Python/OpenCV/NumPy, ≥ 15 fps a 640×480, sem rastreador pronto nem rede neural | ~85 fps a 960×540 | ✅ · ⚠️ medir e registrar a 640 | B |
 | E1 | Relatório PDF de 4 a 6 páginas | — | ❌ | Seções divididas |
 | E2 | Código público + README (rodar com vídeo gravado) + vídeos da dupla (ou link) | Repositório `micaiasdev/Filtro-de-Kalman` (público); README de ping-pong | ⚠️ falta o link dos vídeos | B |
@@ -51,8 +51,8 @@ Pesos da nota: Kalman 30% · integração e falhas 20% · experimentos 30% · cl
 |---|---|---|---|
 | V01 calibração (28 s) | ✅ | Faixa HSV, Σm parado, escala | Bola H 16–20; centroide parado varia 0,1–0,9 px; diâmetro 13–30 px = 40 mm |
 | V02 quiques (3 takes) | ✅ | Atraso no quique (exp. ii), aceleração constante e detecção de quique (Fase 5) | — |
-| V03 rolando (23 s) | ⚠️ **limitado** | Exp. (i) e (ii) | Só **1 passagem limpa**: a bola rola de verdade nos quadros 175–267 (620 → 119 px/s) e quase para até ~330. Como a câmera está na diagonal, "y constante" não vale. O ruído é medido em relação à curva suave da trajetória (0,17 px em relação a uma parábola; 0,87 px em relação a uma reta, por causa da lente). Os voos do V02 completam os dados |
-| V04 pontos (take1, take2, take2(1)) | ✅ | Falhas naturais (mão, corpo), distratores (pele, raquete), vídeo de entrega, placar (Fase 6) | O `take2(1)` **não é** um pedaço do take2: é outro take. Sugestão: renomear para `take3` (o `anotacoes.csv` cita "take2" duas vezes; confirmar qual) |
+| V03 rolando (23 s) | ⚠️ **limitado** | Exp. (i) e (ii) | Só **1 passagem limpa**: a bola rola de verdade nos quadros 175–267 (620 → 119 px/s) e para no q~268, quando bate na rede (evento anotado no q269). Como a câmera está na diagonal, "y constante" não vale. O ruído é medido em relação à curva suave da trajetória (0,17 px em relação a uma parábola; 0,87 px em relação a uma reta, por causa da lente). Os voos do V02 completam os dados |
+| V04 pontos (take1, take2, take2(1)) | ✅ | Falhas naturais (mão, corpo), distratores (pele, raquete), vídeo de entrega, placar (Fase 6) | O `take2(1)` **não é** um pedaço do take2: é outro take. Sugestão: renomear para `take3` (o `anotacoes.csv` cita "take2" duas vezes; confirmar qual). A referência manual do V04 é do `V04_pontos_take2_60fps.MOV` (conferido: contra o `take2(1)` nada bate) |
 | V05 oclusão | ❌ **não será gravado** | Exp. (iii) | Substituído pelo **anteparo virtual**: um retângulo cinza pintado antes do detector, com a mesma passagem sem anteparo como gabarito. Detalhes em `orientacoes.md`, seção 3.1 |
 | V06, V07 | ❌ não serão gravados | — | — |
 | OSAI OpenTTGames | ✅ `Downloads\openttgames` | Teste complementar de eventos (Fase 5) | 120 fps, vista lateral, bola branca. Bola marcada só em volta de cada quique ou rede (−4 a +12 quadros) |
@@ -114,18 +114,19 @@ Conclusão, divisão de tarefas, revisão cruzada e aula cruzada (seção 6).
 | Medir o fps com `--width 640` e anotar a máquina | B |
 | Escrever a justificativa de x, D(dt), M, Σd = G·σ²·Gᵀ e Σm = σm²·I, e citar o teste contra o OpenCV ✅ (`relatorio/fundamentacao.md`) | A |
 | Medir o Σm: bola parada (V01) e bola rolando (desvio em relação à reta, na passagem do V03) ✅ σm = 2 px (`src/medir_ruido.py`) | A |
-| Aumentar o `--max-dark` (ex.: 40) e justificar pelo crescimento da região de busca ✅ 30, depois de corrigir a trilha fantasma que bloqueava a bola nova (`src/tracker.py`) | A |
+| Aumentar o `--max-dark` (ex.: 40) e justificar pelo crescimento da região de busca ✅ 30, depois de corrigir a trilha fantasma que bloqueava a bola nova (`src/tracker.py`); 20 com o CA 6000, depois do experimento (ii) | A |
 
 **Pronto quando:** o anteparo virtual funciona e o `track.py` gera o vídeo com as 3 cores e o aviso de "no escuro".
 
 ### Fase 2: experimentos mínimos (≈ 3–4 dias)
 | Tarefa | Dono |
 |---|---|
-| Anotar a referência com `annotate.py`: passagem do V03 (quadros ~180–330), V02 take2, marcando os quiques com `k`, e 2 ou 3 jogadas do V04. Entregar os CSVs em `anotacoes/` | B |
-| `src/experimentos.py`: lê os `log.csv` e as anotações e gera gráficos e tabelas em `output/experimentos/` | A |
-| **(i)** x(t) e y(t) bruto × filtrado; erro médio × referência; variância em torno da reta (bola rolando) | A |
-| **(ii)** 3 valores de `--sigma-proc` (ex.: 100, 800, 5000): variância, erro, atraso em quadros e comportamento no quique (V02) | A |
-| **(iii)** Anteparo virtual com larguras que escondem a bola por ~10, 20, 30 e mais de 30 quadros (V03, V02 e V04): erro da predição, quadros recuperados, se reencontrou a bola e em quantos quadros; mostrar onde falha (oclusão longa, quique atrás do anteparo). Complementar com as oclusões naturais do V04 | A |
+| Anotar a referência com `annotate.py`: passagem do V03 (quadros ~180–330), V02 take2, marcando os quiques com `k`, e 2 ou 3 jogadas do V04. Entregar os CSVs em `anotacoes/` ✅ (conferida em `relatorio/resultados.md`, seção "Referência manual") | B |
+| Corrigir a anotação: V02 q532–552 (cliques fora da bola) e q554–558 (bola à vista marcada invisível); V04 q11114 e q11495 (bola à vista no ar, borrada, marcada invisível). Combinar com A a convenção para a bola na mão, na raquete ou saindo do quadro (hoje marcada invisível). Imagens: `output/experimentos/anotacao/suspeitas_*.png` | B |
+| `src/experimentos.py`: lê os `log.csv` e as anotações e gera gráficos e tabelas em `output/experimentos/` ✅ (`oclusao`, `anotacao`, `sigma_d` e `trajetoria`) | A |
+| **(i)** x(t) e y(t) bruto × filtrado; erro médio × referência; variância em torno da reta (bola rolando) ✅ (`src/experimentos.py trajetoria`, `relatorio/resultados.md`): bruta = maior componente do detector, filtradas = CA 6000 e CV 800; também a variância em torno da parábola e o tremor, quadros recuperados e perdidos pelo filtro e o atraso nos voos | A |
+| **(ii)** 3 valores de `--sigma-proc` (ex.: 100, 800, 5000): variância, erro, atraso em quadros e comportamento no quique (V02) ✅ (`src/experimentos.py sigma_d`, `relatorio/resultados.md`): CV 100, 800 e 5000 e CA 200, 6000 e 80.000, com as oclusões do (iii) e as retomadas no escuro do V04; o CA 6000 também com σm 1 e 4 e max-dark 20 | A |
+| **(iii)** Anteparo virtual com larguras que escondem a bola por ~10, 20, 30 e mais de 30 quadros (V03, V02 e V04): erro da predição, quadros recuperados, se reencontrou a bola e em quantos quadros; mostrar onde falha (oclusão longa, quique atrás do anteparo). Complementar com as oclusões naturais do V04 ✅ (`src/experimentos.py oclusao`, `relatorio/resultados.md`), conferido com a referência manual (`experimentos.py anotacao`) | A |
 
 **Pronto quando:** `output/experimentos/` responde (i), (ii) e (iii) com números.
 
@@ -177,7 +178,7 @@ futuro**, mais rápido que o vídeo.
 ## 5. Entregas entre os dois
 
 - **B → A:** anteparo virtual (Fase 1), CSVs de referência (Fase 2), `mesa.json` (Fase 4), `pontos_V04.csv` (Fase 6).
-- **A → B:** valores finais de `--sigma-proc`, `--sigma-meas` e `--max-dark` (fim da Fase 2), gráficos para o vídeo, eventos e placar para desenhar (Fases 5–6).
+- **A → B:** valores finais de `--sigma-proc`, `--sigma-meas` e `--max-dark` (fim da Fase 2) ✅ viraram o padrão do `track.py` em 2026-12-05 (CA, σd = 6000, σm = 2, max-dark 20), gráficos para o vídeo, eventos e placar para desenhar (Fases 5–6).
 
 ---
 

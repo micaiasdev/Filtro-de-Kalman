@@ -12,8 +12,9 @@ CHI2_99 = 9.21          # gating: quantil 99% da qui-quadrado com 2 graus de lib
 class Track:
     """Uma hipótese de bola: um filtro de Kalman + contadores do ciclo de vida."""
 
-    def __init__(self, kf):
+    def __init__(self, kf, meas):
         self.kf = kf
+        self.meas = meas        # último ponto do detector associado a esta trilha
         self.hits = 1           # medições associadas
         self.dark = 0           # quadros seguidos só com predição ("no escuro")
         self.confirmed = False
@@ -57,12 +58,13 @@ class BallTracker:
             _, i = min(cands)
             free.discard(i)
             tr.kf.correct(pts[i])
+            tr.meas = pts[i]
             tr.hits += 1
             survivors.append(tr)
         for i in free:                                         # candidato novo -> nova tentativa
             kf = self.make_kf()
             kf.init(pts[i])
-            survivors.append(Track(kf))
+            survivors.append(Track(kf, pts[i]))
         self.tentative = survivors
 
         for tr in sorted(self.tentative, key=lambda t: -t.hits):
@@ -87,7 +89,7 @@ class BallTracker:
             out["rejected"] = [pts[i] for i in range(len(pts)) if i not in inside]
             if inside:                                         # vizinho mais próximo no gate
                 best = min(inside, key=lambda i: d2[i])
-                out["meas"] = pts[best]
+                out["meas"] = self.ball.meas = pts[best]
                 out["est"] = kf.correct(pts[best])
                 self.ball.dark = 0
                 self.ball.hits += 1
@@ -104,7 +106,7 @@ class BallTracker:
             new = self._grow_tentative(pts, dt)
             if new is not None:
                 self.ball = new
-                out.update(status="nova_trilha", meas=new.kf.position(), est=new.kf.position(),
+                out.update(status="nova_trilha", meas=new.meas, est=new.kf.position(),
                            pred=None, gate=None, rejected=[], dark=0)
             elif self.ball.dark > self.max_dark:
                 self.ball = None
@@ -116,5 +118,5 @@ class BallTracker:
         new = self._grow_tentative(pts, dt)
         if new is not None:
             self.ball = new
-            out.update(status="medido", meas=new.kf.position(), est=new.kf.position())
+            out.update(status="medido", meas=new.meas, est=new.kf.position())
         return out

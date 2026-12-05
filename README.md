@@ -28,9 +28,13 @@ python -m venv .venv
 | `src/annotate.py` | Anotação manual da bola e dos eventos (quique, rede): a referência dos experimentos |
 | `tests/test_kalman.py` | Confere o nosso filtro contra o `cv2.KalmanFilter` (os resultados devem coincidir) |
 | `tests/test_tracker.py` | Confere o ciclo de vida da trilha com detecções sintéticas |
+| `tests/test_anteparo.py` | Confere o anteparo virtual, o contorno da estimativa e os padrões do `track.py` (num vídeo sintético) |
 | `src/medir_ruido.py` | Mede o ruído do detector (bola parada no V01, rolando no V03) para escolher o Σm |
 | `src/crescimento_busca.py` | Calcula o crescimento da região de busca no escuro (justifica o `--max-dark`) |
+| `src/experimentos.py` | Experimentos da Fase 2 (`oclusao`: anteparo virtual no V03 e V02 e falhas naturais do V04; `anotacao`: conferência da referência manual e rastreador × anotação; `sigma_d`: três níveis de Σd nos modelos CV e CA, elefante × peixinho-dourado; `trajetoria`: trajetória bruta do detector × filtrada, com variância, erro contra a anotação, quadros recuperados e atraso); saída em `output/experimentos/` |
+| `anotacoes/` | Referência manual feita com o `annotate.py`: V03 (q180–330), V02 take2 e 2 jogadas do V04 take2, com os quiques e a rede |
 | `relatorio/fundamentacao.md` | Rascunho da Fundamentação Teórica: modelo, escolha de Σm e de max-dark, validação |
+| `relatorio/resultados.md` | Rascunho dos Resultados e Discussão (figuras em `relatorio/figuras/`) |
 | `Roteiro_Gravacao.md` | Como os clipes foram (e devem ser) gravados |
 | `Plano_de_Trabalho.md` | Fases do trabalho e divisão da dupla |
 
@@ -57,13 +61,16 @@ Principais opções do `track.py`:
 
 | Opção | Padrão | Significado |
 |---|---|---|
-| `--model cv` ou `ca` | `cv` | Velocidade constante ou aceleração constante (gravidade) |
-| `--sigma-proc` | 800 | Ruído de processo Σd: pequeno = filtro "teimoso", grande = "nervoso" |
+| `--model ca` ou `cv` | `ca` | Aceleração constante (segue a gravidade) ou velocidade constante |
+| `--sigma-proc` | 6000 no CA, 800 no CV | Ruído de processo Σd (px/s³ no CA, px/s² no CV): pequeno = filtro "teimoso", grande = "nervoso" |
 | `--sigma-meas` | 2 | Ruído de medição Σm (px) |
-| `--max-dark` | 30 | Máximo de quadros seguidos só com predição |
+| `--max-dark` | 20 no CA, 30 no CV | Máximo de quadros seguidos só com predição |
 | `--width` | 960 | Largura de processamento em pixels |
 | `--anteparo` | — | Oclusão virtual `x0,y0,x1,y1` em pixels originais (retângulo cinza antes do detector) |
 | `--no-video` | — | Não grava o vídeo, só o `log.csv` |
+
+Os padrões foram escolhidos no experimento (ii) (`relatorio/resultados.md`). Com `--model cv`, o
+rastreador volta à configuração usada nos outros experimentos (σd = 800, max-dark 30).
 
 Saída em `output/<clipe>_<modelo>_<sigma>/` (ou `_ant_<x0>_<y0>_<x1>_<y1>` com `--anteparo`): `video.mp4` e `log.csv` (uma linha por quadro).
 
