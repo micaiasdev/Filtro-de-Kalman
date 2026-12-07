@@ -139,18 +139,22 @@ a solução da dupla é:
 
 ## 4. Papéis da dupla
 
+> **Divisão revista em 2026-12-07:** a Pessoa A passou a escrever todo o relatório e as
+> justificativas e a fazer o vídeo de entrega e o README final. A Pessoa B faz as tarefas
+> manuais da Fase 3 (seção 5) e manda o resultado de cada uma para a Pessoa A.
+
 ### Pessoa A: Filtro, Experimentos e Regras
-- **Dona de:** `src/kalman.py`, `tests/test_kalman.py`, `BallTracker` e os futuros
+- **Dona de:** `src/kalman.py`, `tests/test_kalman.py`, `BallTracker`, o README e os futuros
   `src/experimentos.py`, `src/eventos.py` e `src/placar.py`.
-- **Relatório:** Fundamentação Teórica e Resultados.
+- **Relatório:** todo o relatório (antes: Fundamentação Teórica e Resultados).
 
 ### Pessoa B: Visão, Dados e Entrega
-- **Dona de:** `src/detector.py`, `main()` e `draw()` do `track.py`, `src/annotate.py`, os vídeos,
-  o README e a futura `src/mesa.py`.
-- **Relatório:** Introdução e Metodologia.
+- **Dona de:** `src/detector.py`, `main()` e `draw()` do `track.py`, `src/annotate.py`, os vídeos
+  e a futura `src/mesa.py`.
+- **Relatório:** revisa o PDF e o vídeo (antes: Introdução e Metodologia).
 
 ### Os dois
-Conclusão, divisão de tarefas, revisão cruzada e aula cruzada.
+Aula cruzada. A conclusão e a divisão de tarefas passaram para a Pessoa A, e a Pessoa B revisa.
 
 **Dica para evitar conflito no git:** o `track.py` tem partes dos dois. Como primeira tarefa de
 código, a **Pessoa A** move a classe `BallTracker` para `src/tracker.py`. Assim cada um edita o seu
@@ -168,13 +172,13 @@ arquivo.
 **Pessoa B**
 1. **Pegar os vídeos e rodar o pipeline** (seção 2.2) num clipe de cada tipo (V01, V02, V03, V04).
    Explique ao aluno o que cada cor significa na tela.
-2. **Justificar a faixa HSV.** Medir H, S e V em pixels de: bola (V01, bola parada), pele (mãos no
+2. **Justificar a faixa HSV.** *Desde 2026-12-07, com a Pessoa A; a Pessoa B só escolhe os quadros (tarefa B4 da Fase 3).* Medir H, S e V em pixels de: bola (V01, bola parada), pele (mãos no
    fim do V01), presilha vermelha da rede e parede bege. Montar uma tabela.
    Valores já medidos para conferir: bola H 16–20 e S ~200–255; pele H 9–15; presilha H 5–7;
    parede H 15 e S ~120.
    Salvar 3 imagens para o relatório em `relatorio/figuras/`: o quadro, a máscara HSV e a máscara
    depois da morfologia.
-3. **"Todos os componentes + gating" em vez de "o maior componente".** A Opção 01 fala em usar o
+3. **"Todos os componentes + gating" em vez de "o maior componente".** *Desde 2026-12-07, com a Pessoa A.* A Opção 01 fala em usar o
    centroide do **maior** componente. Achar no V04 um quadro em que o maior componente laranja é
    braço ou raquete e não a bola, salvar a imagem e escrever 3 linhas justificando a escolha.
 4. **Visualização:** em `draw()`, desenhar um contorno preto em volta do ponto laranja da estimativa
@@ -185,7 +189,7 @@ arquivo.
    de trabalho) de cinza no quadro **antes** de `detector.detect`. Assim ele aparece também no vídeo
    de saída. Testar na passagem do V03 e conferir no vídeo que a faixa vermelha "NO ESCURO" aparece
    enquanto a bola está atrás do anteparo.
-6. **Medir o fps a 640 px:** `--width 640 --no-video` e também com vídeo. Anotar o fps e o
+6. **Medir o fps a 640 px** (tarefa B1 da Fase 3): `--width 640 --no-video` e também com vídeo. Anotar o fps e o
    processador do notebook. Os clipes são 16:9, então 640 px de largura dão 640×360.
    Observação: os limites de área do detector foram ajustados a 960 px. Conferir se a bola do
    fundo da mesa ainda é detectada a 640 px.
@@ -250,14 +254,22 @@ em `output/experimentos/`.
 
 ### Fase 3: entrega mínima (vai para o SIGAA)
 
-| Tarefa | Dono |
-|---|---|
-| Relatório de 4 a 6 páginas: Fundamentação + Resultados e Discussão | A |
-| Relatório: Introdução + Metodologia (fluxograma captura → detecção → predição → gating → correção → visualização; condições de captura: celular, 1920×1080 a 60 fps, processado a 960 e a 640 px, iluminação, câmera na diagonal) | B |
-| Conclusão + **divisão de tarefas** (obrigatória) + revisão cruzada | Ambos |
-| Vídeo de 1 a 3 min: jogada do V04 com as sobreposições + trecho com anteparo virtual + mão cobrindo a bola, com legendas | B |
-| README final + link dos vídeos | B |
-| Aula cruzada (seção 8) | Ambos |
+Divisão revista em 2026-12-07: a Pessoa B faz as tarefas manuais e manda o resultado de cada uma para a Pessoa A, que escreve e monta tudo. As tarefas B1 a B4 não esperam nada; quanto antes chegarem, menos a Pessoa A espera.
+
+| # | Tarefa | Dono | Espera |
+|---|---|---|---|
+| B1 | Medir o fps no notebook da Pessoa B: `.venv\Scripts\python src\track.py files\V04_pontos_take2_60fps.MOV --width 640 --no-video` e o mesmo comando sem `--no-video` (o fps sai na última linha); conferir no vídeo se a bola do fundo da mesa continua detectada. Mandar os dois valores, o processador, a memória e o sistema | B | — |
+| B2 | Passar as condições de captura para a Metodologia: modelo do celular, posição da câmera (altura, distância, ângulo), iluminação e data. A gravação é 1920×1080 a 60 fps | B | — |
+| B3 | Subir os 8 vídeos de `files/` e mandar o link | B | — |
+| B4 | Escolher os trechos: uma jogada do V04 para o vídeo, de preferência com a bola passando atrás da mão ou do corpo, e 1 ou 2 quadros com a bola e um distrator (pele, presilha) à vista, para as imagens intermediárias. Mandar o início e o fim da jogada e os números dos quadros | B | — |
+| B5 | Revisar o PDF e o vídeo | B | A3, A4 |
+| A1 | Erro da predição a k quadros, que o relatório da Opção 01 pede | A | — |
+| A2 | Imagens intermediárias (quadro → máscara HSV → máscara após a morfologia) e as justificativas da faixa HSV e de "todos os componentes + gating" (o experimento (i) já dá o número) | A | B4 |
+| A3 | Relatório em PDF, 4 a 6 páginas: Introdução, Fundamentação, Metodologia (fluxograma captura → detecção → predição → gating → correção → visualização, implementação e condições de captura), Resultados e Discussão, Conclusão, divisão de tarefas e os nomes | A | A1, A2, B1, B2 |
+| A4 | Vídeo de 1 a 3 min: a jogada de B4 com as sobreposições, um trecho com o anteparo virtual (como no experimento (iii)) e legendas para as cores e o "no escuro" | A | B4 |
+| A5 | README final: link dos vídeos e fps | A | B1, B3 |
+| A6 | Mesclar o último PR e enviar no SIGAA: PDF, link do repositório e vídeo | A | B5 |
+| — | Aula cruzada (seção 8): a Pessoa B estuda as perguntas do filtro, e os dois ensaiam juntos | Ambos | — |
 
 **Pronto quando:** PDF + link do código + vídeo enviados no SIGAA.
 
