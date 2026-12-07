@@ -39,7 +39,12 @@ python -m venv .venv
 | `Plano_de_Trabalho.md` | Fases do trabalho e divisão da dupla |
 
 Os vídeos gravados pela dupla ficam em `files/`. Essa pasta não vai para o GitHub por
-causa do tamanho (link: _a definir_).
+causa do tamanho; os originais estão no Google Drive:
+
+<https://drive.google.com/drive/folders/1hI6yRyRwKIwhXp1KErJS84v8nhU0duhL?usp=sharing>
+
+O arquivo `V04_pontos_take2_60fps(1).MOV` (outro take, não um pedaço do take2) foi
+renomeado para **take3** no Drive.
 
 ## Uso
 

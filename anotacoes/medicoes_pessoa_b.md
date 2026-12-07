@@ -81,6 +81,8 @@ Arquivos (versão a 960 px de largura):
 
 ## Pendências da Pessoa B
 
-- **B3:** subir os 8 vídeos de `files/` (~843 MB no total) e mandar o link (OneDrive/Drive;
-  não usar WhatsApp). Os quadros e recortes do B4 já estão no repositório.
+- **B3 (feito):** os 8 vídeos de `files/` (~843 MB) estão no Google Drive:
+  <https://drive.google.com/drive/folders/1hI6yRyRwKIwhXp1KErJS84v8nhU0duhL?usp=sharing>
+  O `V04_pontos_take2_60fps(1).MOV` foi renomeado para **take3** no Drive. O link já está
+  no `README.md`. Os quadros e recortes do B4 também estão no repositório.
 - **B5:** revisar o PDF (A3) e o vídeo (A4) quando a Pessoa A entregar.
