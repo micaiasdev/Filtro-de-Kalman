@@ -871,3 +871,171 @@ Erro contra a anotação, média / mediana (quadros):
 - A variância foi medida num único trecho de 68 quadros (V03), o único com a bola rolando limpa.
 - Dos quadros do V04 em que o maior componente não era o candidato medido, só o q11239 foi conferido
   na imagem.
+
+## Erro da predição a k quadros
+
+Reprodução: `python src/experimentos.py predicao` (reaproveita as rodadas do `trajetoria`). Tabela em
+`output/experimentos/predicao/erro_k.csv`; figura em `relatorio/figuras/predicao_erro_k.png`.
+
+### Método
+- **A pergunta**, que o relatório da Opção 01 pede: quanto a predição erra quando o filtro olha k
+  quadros à frente só com o modelo, sem medir. É o que acontece numa oclusão de k quadros, e é a base
+  da extensão sugerida no enunciado (prever onde a bola vai estar).
+- **Partidas:** os quadros t em que a trilha, já estabelecida, mediu a bola (status "medido" em
+  t − 1 e em t, com a medição a até 10 px da anotação). CV e CA partem dos mesmos quadros: só entram
+  os quadros em que as trilhas dos dois mediram a bola.
+- **Predição:** dali, o filtro repete k vezes só a etapa de predição (x⁻ = D·x e Σ⁻ = D·Σ·Dᵀ + Σd),
+  como no escuro, para k = 1 a 30 (0,5 s). A posição prevista é comparada com a anotação do quadro
+  t + k, com a bola visível.
+- **O estado inteiro:** o `log.csv` não guarda a aceleração do CA nem a covariância. Por isso o
+  rastreador do `track.py` (`tracker.BallTracker` com o nosso filtro) roda de novo dentro do
+  `experimentos.py`, sobre os candidatos do detector em cache. Cada rodada foi conferida contra o
+  `log.csv` do `track.py`: o mesmo status nos 13.966 quadros dos três vídeos e a mesma estimativa,
+  até o arredondamento do log (0,005 px). A conferência mostrou um detalhe: os vídeos têm 59,96 a
+  59,97 fps, e não 60. O `track.py` usa o dt do vídeo, e a rodada daqui também.
+- **Configurações:** os padrões do (i), CV 800 (max-dark 30) e CA 6000 (max-dark 20), com σm = 2.
+- **Cenários:**
+  - **bola rolando** (V03, q180–267, antes de a bola parar na rede);
+  - **voo livre** (V02): a partida e o alvo no mesmo voo, entre dois quiques, nos 9 voos do (ii) (os
+    que cabem numa parábola);
+  - **um quique no caminho** (V02): a partida num desses voos e o alvo depois do quique que o fecha,
+    antes do seguinte;
+  - **jogo** (V04): todas as partidas. As rebatidas não foram anotadas, então o jogo não é separado
+    por evento.
+
+  A partida e o alvo ficam a pelo menos 2 quadros de um quique, porque o quadro anotado do quique
+  tem ±1 quadro de incerteza.
+- **Métricas, para cada k:**
+  - a mediana e o p90 do erro, |predição − anotação|;
+  - o raio da região de busca (χ² 99%) depois de k quadros no escuro;
+  - a fração das anotações que caem dentro dela, pelo mesmo teste do gating (d² ≤ 9,21). Se a
+    covariância declara a incerteza que o filtro de fato tem, essa fração fica perto de 99%.
+
+  Um k com menos de 10 pares (partida, alvo) fica de fora.
+
+### O que a teoria prevê
+- **Predizer k quadros é aplicar D k vezes.** Nos nossos modelos, D(dt)^k = D(k·dt): o CV prevê uma
+  reta percorrida com velocidade constante, e o CA, uma parábola com aceleração constante.
+- **O erro cresce com k, e o termo que domina depende do modelo.** Pela decomposição do (iii), depois
+  de t = k·dt segundos o erro é e0 + δv·t + ½·δa·t², em que δa é a aceleração que o modelo erra:
+  - **no CV,** δa é a própria aceleração da bola: a gravidade no voo, o atrito na bola rolando. E δv
+    é o atraso do CV em regime (−127 px/s nos voos do V02, pelo (i));
+  - **no CA,** δa é só o erro da aceleração estimada. Com σd = 6000, nervoso o bastante para seguir os
+    quiques, essa estimativa é ruidosa. Logo depois de um quique, ela está errada: o impulso do quique
+    parece uma aceleração enorme;
+  - **num quique ou numa rebatida,** a velocidade muda de uma vez, e nenhum dos dois modelos prevê
+    isso. O erro passa a crescer com |Δv| vezes o tempo depois do evento.
+- **A região de busca cresce com k** (§9 da fundamentação): a incerteza da velocidade passa para a
+  posição (∝ t), a da aceleração do CA também (∝ t²), e o Σd se acumula. Se o modelo vale e o Σd é
+  honesto, ~99% das bolas caem dentro dela.
+
+### Resultados
+Erro da predição, mediana (p90), em px. Entre parênteses, junto do cenário, as partidas:
+
+| Cenário (partidas) | Modelo | k = 1 | k = 5 | k = 10 | k = 15 | k = 20 | k = 30 |
+|---|---|---|---|---|---|---|---|
+| V03, bola rolando (87) | CV 800 | 0,8 (1,9) | 1,6 (6,7) | 4,4 (17) | 8,6 (28) | 15 (45) | 31 (83) |
+| | CA 6000 | 0,9 (2,1) | 1,3 (5,7) | 1,9 (13) | 3,1 (27) | 5,5 (44) | 14 (95) |
+| V02, voo livre (169) | CV 800 | 6,5 (8,2) | 21 (24) | 51 (64) | 97 (117) | 164 (185) | — |
+| | CA 6000 | 2,0 (3,7) | 5,5 (14) | 19 (38) | 51 (83) | 111 (147) | — |
+| V02, um quique no caminho (171) | CV 800 | — | — | 24 (68) | 41 (84) | 59 (126) | 120 (227) |
+| | CA 6000 | — | — | 68 (126) | 110 (187) | 147 (270) | 188 (445) |
+| V04, jogo (580) | CV 800 | 5,2 (8,3) | 21 (42) | 56 (115) | 106 (199) | 167 (282) | 284 (572) |
+| | CA 6000 | 2,7 (5,0) | 12 (44) | 42 (141) | 96 (245) | 174 (351) | 348 (746) |
+
+Região de busca depois de k quadros no escuro: raio mediano e fração das anotações dentro dela:
+
+| Cenário (partidas) | Modelo | k = 1 | k = 5 | k = 10 | k = 15 | k = 20 | k = 30 |
+|---|---|---|---|---|---|---|---|
+| V03, bola rolando (87) | CV 800 | 7,7 px · 100% | 12 px · 100% | 21 px · 95% | 32 px · 93% | 46 px · 90% | 77 px · 88% |
+| | CA 6000 | 7,7 px · 100% | 13 px · 100% | 26 px · 100% | 48 px · 100% | 78 px · 100% | 167 px · 100% |
+| V02, voo livre (169) | CV 800 | 7,7 px · 83% | 12 px · 7% | 21 px · 0% | 33 px · 0% | 48 px · 0% | — |
+| | CA 6000 | 8,3 px · 100% | 18 px · 100% | 48 px · 100% | 100 px · 100% | 195 px · 100% | — |
+| V02, um quique no caminho (171) | CV 800 | — | — | 21 px · 44% | 32 px · 40% | 46 px · 41% | 77 px · 27% |
+| | CA 6000 | — | — | 26 px · 9% | 48 px · 22% | 80 px · 35% | 213 px · 56% |
+| V04, jogo (580) | CV 800 | 7,8 px · 85% | 12 px · 22% | 21 px · 14% | 33 px · 12% | 46 px · 13% | 77 px · 13% |
+| | CA 6000 | 8,3 px · 97% | 17 px · 73% | 35 px · 53% | 59 px · 45% | 103 px · 41% | 213 px · 42% |
+
+(Pares por k, iguais nos dois modelos: de 87 a 58 na bola rolando; de 86 a 12 no voo livre, que só
+tem 10 pares ou mais até k = 22; de 16 a 67 com um quique no caminho, a partir de k = 6; de 175 a 199
+no jogo.)
+
+![](figuras/predicao_erro_k.png)
+
+No voo livre, pela distância entre a partida e o quique que abriu o voo (erro mediano, px):
+
+| Partida | Modelo | k = 1 | k = 5 | k = 10 | k = 15 |
+|---|---|---|---|---|---|
+| 2 a 7 quadros depois do quique | CV 800 | 3,4 | 16 | 44 | 96 |
+| | CA 6000 | 3,1 | 13 | 38 | 77 |
+| 8 ou mais quadros depois | CV 800 | 6,8 | 22 | 53 | 109 |
+| | CA 6000 | 1,7 | 3,8 | 13 | 26 |
+
+(Pares: 14, 14, 10 e 13 até 7 quadros depois do quique; 72, 55, 38 e 16 depois disso.)
+
+- **Onde o modelo vale, o erro cresce como a teoria prevê.**
+  - No voo livre, o erro do CV segue a conta |e0 + δv·t − ½·g·t²| quase exatamente: 21, 51 e
+    164 px a 5, 10 e 20 quadros, contra 21, 53 e 161 px da teoria. A conta usa o atraso medido no (i)
+    (e0 = −3,4 px, δv = −127 px/s) e g = 2072 px/s², a mediana dos 9 voos. Na figura, a linha
+    tracejada cobre a do CV.
+  - O CA, que prevê a gravidade, erra 3 a 4 vezes menos até 5 quadros (2,0 contra 6,5 px a 1; 5,5
+    contra 21 a 5), 2,7 vezes menos a 10 (19 contra 51) e 1,5 vez menos a 20 (111 contra 164 px).
+  - Na bola rolando, o CV erra por não prever o atrito. Com a bola indo de ~430 para ~130 px/s entre
+    os quadros 180 e 267 (a ≈ 200 px/s²), ½·a·t² dá ~26 px a 30 quadros, e o erro medido é de 31 px.
+    O CA erra 14 px. Mas a cauda do CA é mais pesada: a 30 quadros, o p90 dele é de 95 px, contra
+    83 px do CV.
+- **A covariância do CA é honesta onde o modelo vale; a do CV, não.**
+  - Rolando e no voo livre, 100% das anotações caem dentro da região do CA, em todos os k.
+  - A região do CV é estreita demais no voo: 83% das bolas dentro a 1 quadro, 37% a 2, 7% a 5 e
+    nenhuma a partir de 10. O Σd do CV não cobre a gravidade. A §9 da fundamentação já dizia que a
+    bola no ar sai da região do CV depois de ~3 a 4 quadros; aqui isso foi medido em todos os voos.
+  - O teste de consistência do (ii) achou o CV 800 consistente no V02 (NIS/2 = 0,98), mas ele só vê
+    os quadros que passaram pelo gating. Contra a anotação, já a 1 quadro, 17% das bolas em voo
+    ficam fora da região do CV.
+- **Depois de um quique, o CA leva ~8 quadros para reaprender a aceleração.** Partindo a 8 ou mais
+  quadros do quique, o CA erra 13 px a 10 quadros; partindo de 2 a 7 quadros depois, 38 px. O CV não
+  melhora (53 contra 44 px), porque o atraso dele já está em regime.
+- **Nenhum modelo prevê o quique.** Com um quique no caminho, o erro cresce com o tempo depois dele, e
+  o CA erra mais que o CV (68 contra 24 px a 10 quadros). Depois do quique, o CA continua prevendo a
+  queda, acelerada pela gravidade, enquanto a bola sobe. A reta do CV fica entre as duas, porque
+  ignorar a gravidade compensa parte do quique perdido. Não é mérito do CV, é a geometria do quique.
+  Nos dois modelos, a bola sai da região de busca na maioria dos casos (a 10 quadros, 44% dentro no
+  CV e 9% no CA).
+- **No jogo (V04), o CA prevê melhor até ~10 quadros e perde a vantagem depois.**
+  - Até 10 quadros, o erro mediano do CA é menor (2,7 contra 5,2 px a 1 quadro; 12 contra 21 a 5;
+    42 contra 56 a 10), mas a cauda já é mais pesada (p90 de 44 contra 42 px a 5 quadros). A 15
+    quadros, os dois ficam próximos (96 e 106 px), e de 20 em diante o CA erra mais (348 contra
+    284 px a 30): quiques e rebatidas entram no caminho, e o CA extrapola a aceleração.
+  - Depois de 10 quadros no escuro, a bola cai dentro da região do CA em 53% dos casos, e na do CV em
+    14%. Com 20 quadros, o max-dark do CA, em 41% e 13%.
+
+### Discussão
+1. **A predição a k quadros vale num horizonte curto.** Com o CA, no voo livre, o erro mediano fica
+   abaixo de 1 diâmetro da bola (9,6 px) até ~7 quadros (0,12 s) e em ~2 diâmetros a 10 quadros
+   (0,17 s; 19 px, ou 13 px se a partida está a 8 ou mais quadros do quique). Prever mais longe, ou
+   através de um quique, exige modelar o quique, isto é, conhecer a mesa (Fase 4).
+2. **O CA ganha onde a bola acelera e o modelo vale** (voo e bola rolando), e nesses trechos a
+   covariância dele diz a verdade: a região de busca do CA conteve a bola em todas as oclusões sem
+   evento no meio que medimos (até 30 quadros rolando e 22 no voo). A do CV, no voo, já perde a
+   maioria das bolas com 2 quadros.
+3. **O preço do CA aparece depois dos eventos.** Logo depois de um quique, a aceleração estimada fica
+   errada por ~8 quadros, e a predição a 10 quadros erra 3 vezes mais. No jogo, isso faz o CA perder
+   a vantagem a partir de ~15 quadros.
+4. **Para o max-dark e para o placar.** No jogo, com 20 quadros no escuro, menos da metade das bolas
+   ainda está dentro da região do CA. Isso confirma o que a §9 da fundamentação e o (i) viram: depois
+   de um quique ou de uma rebatida, a bola sai da região de busca, e quem a reencontra é uma trilha
+   nova. Para o placar, a predição só ajuda até ~10 quadros e entre eventos: os quiques e as
+   rebatidas precisam ser detectados, não previstos.
+
+### Limitações
+- A referência é a anotação, com o erro do próprio clique (~0,8 px na bola rolando). Ele só pesa em
+  k = 1.
+- Os pares (partida, alvo) não são independentes: partidas vizinhas, e uma mesma partida com vários
+  k, seguem o mesmo trecho. O número de pares exagera a amostra. No voo livre, são 9 voos, e só os
+  mais longos chegam a k = 20.
+- No V04, as rebatidas não foram anotadas, então o jogo não foi separado em "com" e "sem" evento no
+  caminho.
+- Só os padrões (CV 800 e CA 6000). O efeito do Σd na predição a k quadros não foi medido: um CA
+  teimoso estimaria melhor a aceleração no voo, mas demoraria mais para se recuperar do quique.
+- O opcional do enunciado, prever onde a bola cruza uma linha (a da rede, por exemplo), não foi
+  feito.
