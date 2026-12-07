@@ -37,6 +37,7 @@ python -m venv .venv
 | `anotacoes/` | Referência manual feita com o `annotate.py`: V03 (q180–330), V02 take2 e 2 jogadas do V04 take2, com os quiques e a rede |
 | `relatorio/fundamentacao.md` | Rascunho da Fundamentação Teórica: modelo, escolha de Σm e de max-dark, validação |
 | `relatorio/resultados.md` | Rascunho dos Resultados e Discussão (figuras em `relatorio/figuras/`) |
+| `relatorio/relatorio.html` | Relatório em PDF (4 a 6 páginas), em HTML; `python relatorio/gerar_pdf.py` imprime `output/relatorio/relatorio.pdf` com o Chrome ou o Edge |
 | `Roteiro_Gravacao.md` | Como os clipes foram (e devem ser) gravados |
 | `Plano_de_Trabalho.md` | Fases do trabalho e divisão da dupla |
 
