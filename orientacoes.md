@@ -263,7 +263,7 @@ Divisão revista em 2026-12-07: a Pessoa B faz as tarefas manuais e manda o resu
 | B3 | Subir os 8 vídeos de `files/` e mandar o link | B | — |
 | B4 | Escolher os trechos: uma jogada do V04 para o vídeo, de preferência com a bola passando atrás da mão ou do corpo, e 1 ou 2 quadros com a bola e um distrator (pele, presilha) à vista, para as imagens intermediárias. Mandar o início e o fim da jogada e os números dos quadros | B | — |
 | B5 | Revisar o PDF e o vídeo | B | A3, A4 |
-| A1 | Erro da predição a k quadros, que o relatório da Opção 01 pede | A | — |
+| A1 | Erro da predição a k quadros, que o relatório da Opção 01 pede. ✅ feito: `python src/experimentos.py predicao`, seção "Erro da predição a k quadros" do `relatorio/resultados.md` | A | — |
 | A2 | Imagens intermediárias (quadro → máscara HSV → máscara após a morfologia) e as justificativas da faixa HSV e de "todos os componentes + gating" (o experimento (i) já dá o número) | A | B4 |
 | A3 | Relatório em PDF, 4 a 6 páginas: Introdução, Fundamentação, Metodologia (fluxograma captura → detecção → predição → gating → correção → visualização, implementação e condições de captura), Resultados e Discussão, Conclusão, divisão de tarefas e os nomes | A | A1, A2, B1, B2 |
 | A4 | Vídeo de 1 a 3 min: a jogada de B4 com as sobreposições, um trecho com o anteparo virtual (como no experimento (iii)) e legendas para as cores e o "no escuro" | A | B4 |
