@@ -5,6 +5,20 @@ Uso:
     python src/experimentos.py anotacao [--refazer]
     python src/experimentos.py sigma_d [--refazer]      (depois dos dois acima)
     python src/experimentos.py trajetoria [--refazer]   (depois do anotacao)
+    python src/experimentos.py predicao [--refazer]     (reaproveita as rodadas do trajetoria)
+
+Erro da predição a k quadros (relatório da Opção 01)
+----------------------------------------------------
+Quanto a predição erra quando o filtro olha k quadros à frente só com o modelo, sem medir, como numa
+oclusão de k quadros. Partida: cada quadro em que a trilha já estabelecida mediu a bola. Dali o filtro
+repete k vezes a etapa de predição (x⁻ = D·x, Σ⁻ = D·Σ·Dᵀ + Σd), e a posição prevista é comparada com a
+anotação do quadro t + k, para k = 1 a 30 (0,5 s). O log.csv não tem o estado inteiro (falta a aceleração
+do CA) nem a covariância. Por isso o rastreador do track.py (tracker.BallTracker) roda aqui de novo, sobre
+os candidatos em cache, e cada rodada é conferida, quadro a quadro, contra o log.csv da rodada do (i).
+Configurações do (i): CV 800 e CA 6000. Cenários: a bola rolando (V03), o voo livre entre dois quiques
+(V02), o voo com um quique no caminho (V02) e o jogo (V04). Para cada k: a mediana e o p90 do erro, o raio
+da região de busca (χ² 99%) depois de k quadros no escuro e a fração das anotações que caem dentro dela.
+Se a covariância declarar a incerteza que o filtro de fato tem, essa fração fica perto de 99%.
 
 (i) Trajetória bruta do detector x trajetória filtrada
 ------------------------------------------------------
@@ -105,6 +119,7 @@ estimativa nos quadros em que todos os σm mediram a bola, o experimento (iii)
 refeito contra a anotação e os quiques/rede anotados x quebras da trilha.
 """
 import argparse
+import copy
 import csv
 import glob
 import os
@@ -122,11 +137,11 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from crescimento_busca import semi_axes  # noqa: E402
-from detector import ColorBallDetector  # noqa: E402
+from detector import ColorBallDetector, Detection  # noqa: E402
 from kalman import KalmanFilter  # noqa: E402
 from medir_ruido import detect_all, perp_residual  # noqa: E402
 from track import ANTEPARO_COLOR, scale_rect  # noqa: E402
-from tracker import CHI2_99  # noqa: E402
+from tracker import CHI2_99, BallTracker  # noqa: E402
 
 SRC = os.path.dirname(os.path.abspath(__file__))
 WIDTH, FPS, BALL_MM = 960, 60.0, 40.0
@@ -215,6 +230,14 @@ RETOMADA_CONFERIDA = {
 CONFIGS_I = [("cv", 800, 30), ("ca", 6000, 20)]
 JANELAS_I = {"V03": (180, 331), "V02": (395, 481), "V04": (11180, 11331)}   # trechos da figura x(t), y(t)
 FIGS_TRAJETORIA = ["xy.png", "residuo.png"]
+# ---- erro da predição a k quadros (relatório da Opção 01), com as configurações do (i)
+K_MAX = 30                  # 0,5 s a 60 fps; o voo mais longo do V02, de quique a quique, tem ~33 quadros
+KS_TABELA = (1, 5, 10, 15, 20, 30)
+MIN_PARES = 10              # com menos pares (t, k) que isso, o k fica fora das tabelas e da figura
+VOO_CONVERGIDO = 8          # quadros depois do quique a partir dos quais o CA já reaprendeu a aceleração
+CENARIOS_K = [("V03", "rolando", "V03, bola rolando"), ("V02", "voo", "V02, voo livre entre dois quiques"),
+              ("V02", "quique", "V02, com um quique no caminho"), ("V04", "jogo", "V04, jogo")]
+FIGS_PREDICAO = ["erro_k.png"]
 # cores das figuras novas: paleta categórica validada (ordem fixa) e tinta/grade recessivas
 SERIE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
@@ -703,6 +726,14 @@ def video_width(video):
     if not w:
         raise SystemExit(f"Não consegui abrir {video}")
     return w
+
+
+def video_fps(video):
+    """A taxa de quadros que o track.py usa no dt = 1/fps. Nos nossos vídeos é 59,96 a 59,97, não 60 exatos."""
+    cap = cv2.VideoCapture(video)
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    cap.release()
+    return fps or 30.0
 
 
 def load_anot(path, src_w):
@@ -1923,18 +1954,241 @@ def exp_trajetoria(refazer):
     print(f"\nTabelas e figuras em {out} (as do relatório também em {FIG_RELATORIO})")
 
 
+# ============================================================== erro da predição a k quadros
+def rodar_rastreador(dets, cfg, dt, sigma_meas=2.0):
+    """Roda o rastreador do track.py (tracker.BallTracker com o nosso KalmanFilter) sobre os candidatos em
+    cache, quadro a quadro e com o mesmo dt do track.py, e guarda o que o log.csv não tem: uma cópia do filtro
+    da trilha depois da correção, com o estado x inteiro (a aceleração do CA) e a covariância Σ, nos quadros em
+    que ela mediu. Devolve (status, medição, estimativa, {quadro: filtro})."""
+    tr = BallTracker(lambda: KalmanFilter(cfg[0], cfg[1], sigma_meas), max_dark=cfg[2])
+    status, meas, est, post = [], [], [], {}
+    for k, cands in enumerate(dets):
+        out = tr.step([Detection(c[0], c[1], c[2], 0, 0) for c in cands], dt)
+        status.append(out["status"])
+        meas.append(out["meas"])
+        est.append(out["est"])
+        if out["status"] == "medido":
+            post[k] = copy.deepcopy(tr.ball.kf)
+    return status, meas, est, post
+
+
+def conferir_rodada(status, est, log, rotulo):
+    """A rodada daqui tem de reproduzir o log.csv do track.py: os mesmos status em todos os quadros e a mesma
+    estimativa (o log arredonda a 0,01 px). Devolve a maior diferença de posição."""
+    E = np.array([(np.nan, np.nan) if p is None else p for p in est], dtype=float)
+    L = np.column_stack([log["est_x"], log["est_y"]])
+    if status != log["status"] or E.shape != L.shape or not np.array_equal(np.isnan(E), np.isnan(L)):
+        raise SystemExit(f"{rotulo}: o rastreador rodado aqui não reproduz o log.csv do track.py")
+    d = float(np.nanmax(np.abs(E - L)))
+    if d > 0.006:
+        raise SystemExit(f"{rotulo}: a estimativa difere do log.csv em até {d:.3f} px")
+    return d
+
+
+def predicoes(post, status, meas, ann, dt, k_max=K_MAX):
+    """Partida: cada quadro t em que a trilha já estabelecida mediu a bola (medido em t − 1 e em t, com a
+    medição a até R_BOLA da anotação). Dali o filtro só prediz, como no escuro, e cada predição é comparada
+    com a anotação do quadro t + k (bola visível). Uma linha por par: t, k, erro = |predição − anotação|
+    (px), d² = distância de Mahalanobis² da anotação à predição, com Σr = M·Σ⁻·Mᵀ + Σm (o teste do gating:
+    d² ≤ 9,21 é dentro da região de busca), e o raio da região de busca (o maior semi-eixo)."""
+    rows = []
+    for t, kf0 in sorted(post.items()):
+        r = anot_at(ann, t)
+        if t == 0 or status[t - 1] != "medido" or r is None or np.hypot(*np.subtract(meas[t], r)) > R_BOLA:
+            continue
+        kf = copy.deepcopy(kf0)
+        for k in range(1, k_max + 1):
+            kf.predict(dt)
+            a = ann.get(t + k)
+            if a is not None and a[0]:
+                p = kf.position()
+                rows.append((t, k, np.hypot(p[0] - a[1], p[1] - a[2]), kf.mahalanobis2(a[1:3]),
+                             max(kf.gate_ellipse(CHI2_99)[1])))
+    return np.array(rows)
+
+
+def voo_da_partida(t, raw, flights):
+    """Para cada partida t (V02): os quiques a, que abre o voo livre em que t está, b, que o fecha, e c, o
+    seguinte; NaN fora dos voos. Os voos são os do (ii) (a parábola cabe nos pontos). Os quiques vêm da anotação
+    inteira, com os quadros deixados fora das métricas: um quique no caminho não pode passar despercebido. O
+    quadro do quique tem ±1 quadro de incerteza, então t fica a pelo menos 2 quadros dele."""
+    qs = sorted(q for q, a in raw.items() if a[3] == "quique")
+    A = np.full((len(t), 3), np.nan)
+    for _, a, _, _ in flights:
+        b = next(q for q in qs if q > a)
+        A[(t >= a + 2) & (t <= b - 2)] = (a, b, next((q for q in qs if q > b), np.inf))
+    return A
+
+
+def cenarios_k(v, P, raw, flights):
+    """Máscaras dos pares (t, k) de um vídeo em cada cenário de CENARIOS_K. No V02, o alvo t + k fica no mesmo
+    voo da partida (voo livre) ou depois do quique que fecha o voo e antes do seguinte (um quique no caminho),
+    sempre a pelo menos 2 quadros de um quique."""
+    t, k = P[:, 0], P[:, 1]
+    if v == "V03":                                    # rolando, antes de a bola parar na rede (q268)
+        return {"rolando": (t >= V03_ROLANDO[0]) & (t + k <= V03_ROLANDO[1])}
+    if v == "V04":
+        return {"jogo": np.ones(len(P), bool)}
+    _, b, c = voo_da_partida(t, raw, flights).T      # NaN (fora dos voos) dá falso nas comparações
+    return {"voo": t + k <= b - 2, "quique": (t + k >= b + 2) & (t + k <= c - 2)}
+
+
+def resumo_k(P, k_max=K_MAX):
+    """Por k: pares, mediana e p90 do erro, mediana do raio da região de busca e % das anotações dentro dela."""
+    out = []
+    for k in range(1, k_max + 1):
+        Q = P[P[:, 1] == k] if len(P) else P
+        n = len(Q)
+        out.append(dict(k=k, pares=n, mediana=float(np.median(Q[:, 2])) if n else np.nan,
+                        p90=float(np.percentile(Q[:, 2], 90)) if n else np.nan,
+                        raio=float(np.median(Q[:, 4])) if n else np.nan,
+                        dentro=float(100 * np.mean(Q[:, 3] <= CHI2_99)) if n else np.nan))
+    return out
+
+
+def tabela_k(titulo, linhas, cel):
+    """Tabela markdown com uma linha por (rótulo, configuração, resumo_k) e uma coluna por k de KS_TABELA.
+    Um k com menos de MIN_PARES pares fica com "—"."""
+    print(f"\n{titulo}")
+    print("| Cenário | Modelo | " + " | ".join(f"k = {k}" for k in KS_TABELA) + " |")
+    print("|---|---|" + "---|" * len(KS_TABELA))
+    for rot, c, S in linhas:
+        S = {s["k"]: s for s in S}
+        print(f"| {rot} | {nome_i(c)} | "
+              + " | ".join(cel(S[k]) if S[k]["pares"] >= MIN_PARES else "—" for k in KS_TABELA) + " |")
+
+
+def teoria_voo(flights, lag):
+    """Erro da predição do CV num voo livre, pela decomposição do (iii): |e0 + δv·t − ½·g·t²|, com o atraso
+    medido nos voos (e0 e δv, medianas de atraso()) e a gravidade mediana dos voos. Devolve (g, erro por k)."""
+    g = float(np.median([np.hypot(2 * cx[0], 2 * cy[0]) for _, _, cx, cy in flights]))
+    t = np.arange(1, K_MAX + 1) / FPS
+    return g, np.abs(lag["pos"] + lag["dv"] * t - 0.5 * g * t ** 2)
+
+
+def fig_predicao(stats, teoria, path):
+    """Por k: o erro da predição (mediana) e o raio da região de busca (mediana), CV × CA, nos quatro cenários."""
+    fig, axes = plt.subplots(2, 2, figsize=(11, 7.4))
+    for ax, (_, cen, titulo) in zip(axes.flat, CENARIOS_K):
+        for c in CONFIGS_I:
+            S = [s for s in stats[(cen, c)] if s["pares"] >= MIN_PARES]
+            ks = [s["k"] for s in S]
+            ax.plot(ks, [s["mediana"] for s in S], "-", lw=1.8, color=COR_MODELO[c[0]], zorder=3)
+            ax.plot(ks, [s["raio"] for s in S], ":", lw=1.6, color=COR_MODELO[c[0]], zorder=2)
+        if cen == "voo":                              # por cima da linha do CV, que ela quase cobre
+            ax.plot(ks, teoria[np.array(ks) - 1], ls=(0, (4, 3)), lw=1.1, color=INK, zorder=4)
+        ax.set_yscale("log")
+        ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1.0, 2.0, 5.0)))
+        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda y, _: f"{y:g}"))
+        ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+        ax.set_xlim(0, K_MAX + 1)
+        ax.set_title(titulo, fontsize=9.5, loc="left")
+        ax.set_ylabel("px (largura 960)")
+        style(ax)
+    for ax in axes[1]:
+        ax.set_xlabel("k: quadros à frente, só com a predição (60 fps)")
+    h = [plt.Line2D([], [], color=COR_MODELO[c[0]], lw=1.8) for c in CONFIGS_I]
+    h += [plt.Line2D([], [], color=COR_MODELO[c[0]], lw=1.6, ls=":") for c in CONFIGS_I]
+    h += [plt.Line2D([], [], color=INK, lw=1.1, ls=(0, (4, 3)))]
+    fig.legend(h, [f"erro, {nome_i(c)} (mediana)" for c in CONFIGS_I]
+               + [f"raio da região de busca, {nome_i(c)}" for c in CONFIGS_I]
+               + ["teoria do CV no voo: |e0 + δv·t − ½·g·t²|"],
+               loc="lower center", ncol=3, fontsize=8, frameon=False)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def exp_predicao(refazer):
+    out = os.path.join(OUT, "predicao")
+    os.makedirs(out, exist_ok=True)
+    os.makedirs(os.path.join(OUT, "anotacao"), exist_ok=True)     # cache dos candidatos, o mesmo do anotacao
+    runs = os.path.join(OUT, "trajetoria", "runs")                 # as rodadas do (i): as mesmas configurações
+    pool = ThreadPoolExecutor(max_workers=6)
+    f_log = {(v, c): pool.submit(run_track, video, os.path.join(runs, f"{v}_{c[0]}{c[1]}_md{c[2]}"),
+                                 ["--model", c[0], "--sigma-proc", c[1], "--max-dark", c[2]], refazer)
+             for v, (video, _) in ANOT.items() for c in CONFIGS_I}
+    f_det = {v: pool.submit(detections, video, os.path.join(OUT, "anotacao", f"det_{v}.pkl"), refazer)
+             for v, (video, _) in ANOT.items()}
+    pares, desde, flights, lag = {}, {}, [], None
+    print("O rastreador rodado aqui reproduz o log.csv do track.py? (status de todos os quadros e estimativa)")
+    for v, (video, path) in ANOT.items():
+        raw = load_anot(path, video_width(video))
+        bad = ANOT_ERRADA.get(v, set()) | ANOT_AMBIGUA.get(v, set())
+        ann = {k: a for k, a in raw.items() if k not in bad}
+        dets, dt = f_det[v].result(), 1.0 / video_fps(video)
+        if v == "V02":
+            flights = voos(ann, dets)
+        P = {}
+        for c in CONFIGS_I:
+            status, meas, est, post = rodar_rastreador(dets, c, dt)
+            log = load_log(f_log[(v, c)].result())
+            d = conferir_rodada(status, est, log, f"{v} {nome_i(c)}")
+            print(f"    {v} {nome_i(c)}: {len(status)} quadros com o mesmo status; estimativa igual até {d:.3f} px")
+            if v == "V02" and c[0] == "cv":
+                lag = atraso(log, flights)
+            P[c] = predicoes(post, status, meas, ann, dt)
+        # CV × CA a partir dos mesmos quadros: cada modelo só tem partida onde a trilha dele mediu a bola
+        comum = sorted(set.intersection(*(set(P[c][:, 0].astype(int)) for c in CONFIGS_I)))
+        for c in CONFIGS_I:
+            Q = P[c][np.isin(P[c][:, 0].astype(int), comum)]
+            for cen, m in cenarios_k(v, Q, raw, flights).items():
+                pares[(cen, c)] = Q[m]
+                if cen == "voo":
+                    desde[c] = Q[m][:, 0] - voo_da_partida(Q[m][:, 0], raw, flights)[:, 0]
+    pool.shutdown()
+    stats = {(cen, c): resumo_k(pares[(cen, c)]) for _, cen, _ in CENARIOS_K for c in CONFIGS_I}
+    rot = {cen: f"{titulo} ({len(set(pares[(cen, CONFIGS_I[0])][:, 0]))} partidas)" for _, cen, titulo in CENARIOS_K}
+
+    linhas = [(rot[cen] if i == 0 else "", c, stats[(cen, c)]) for _, cen, _ in CENARIOS_K
+              for i, c in enumerate(CONFIGS_I)]
+    tabela_k("Erro da predição a k quadros, mediana (p90) em px. Partidas: quadros em que as trilhas dos dois "
+             "modelos, já estabelecidas, mediram a bola.", linhas,
+             lambda s: f"{fmt(s['mediana'])} ({fmt(s['p90'])})")
+    tabela_k("Região de busca depois de k quadros no escuro: raio mediano e % das anotações dentro dela (χ² 99%); "
+             "entre colchetes, os pares.", linhas,
+             lambda s: f"{fmt(s['raio'], 0)} px · {fmt(s['dentro'], 0)}% [{s['pares']}]")
+    corte = {c: desde[c] < VOO_CONVERGIDO for c in CONFIGS_I}
+    tabela_k(f"V02, voo livre: erro mediano (pares) pela distância da partida ao quique que abriu o voo. Até "
+             f"{VOO_CONVERGIDO - 1} quadros depois do quique, o CA ainda está reaprendendo a aceleração.",
+             [(f"partida {p}" if i == 0 else "", c, resumo_k(pares[("voo", c)][sel[c]]))
+              for p, sel in ((f"2 a {VOO_CONVERGIDO - 1} quadros depois", corte),
+                             (f"{VOO_CONVERGIDO} ou mais quadros depois", {c: ~corte[c] for c in CONFIGS_I}))
+              for i, c in enumerate(CONFIGS_I)],
+             lambda s: f"{fmt(s['mediana'])} ({s['pares']})")
+    g, teo = teoria_voo(flights, lag)
+    print(f"\nTeoria do CV no voo livre, |e0 + δv·t − ½·g·t²|, com o atraso do CV 800 nos voos (e0 = {lag['pos']:+.1f} px, "
+          f"δv = {lag['dv']:+.0f} px/s) e g = {g:.0f} px/s² (mediana dos {len(flights)} voos): "
+          + ", ".join(f"k = {k}: {fmt(teo[k - 1])} px" for k in KS_TABELA))
+
+    with open(os.path.join(out, "erro_k.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["cenario", "modelo", "k", "pares", "mediana", "p90", "raio", "dentro_pct"])
+        for _, cen, _ in CENARIOS_K:
+            for c in CONFIGS_I:
+                for s in stats[(cen, c)]:
+                    w.writerow([cen, nome_i(c), s["k"], s["pares"],
+                                *(round(s[x], 3) for x in ("mediana", "p90", "raio", "dentro"))])
+    fig_predicao(stats, teo, os.path.join(out, "erro_k.png"))
+    os.makedirs(FIG_RELATORIO, exist_ok=True)
+    for name in FIGS_PREDICAO:
+        shutil.copy(os.path.join(out, name), os.path.join(FIG_RELATORIO, f"predicao_{name}"))
+    print(f"\nTabela e figura em {out} (a do relatório também em {FIG_RELATORIO})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="exp", required=True)
     for name, desc in (("oclusao", "(iii) oclusão proposital com o anteparo virtual"),
                        ("anotacao", "conferência da referência manual e rastreador x anotação"),
                        ("sigma_d", "(ii) ruído de processo (elefante x peixinho-dourado) e CV x CA"),
-                       ("trajetoria", "(i) trajetória bruta do detector x filtrada")):
+                       ("trajetoria", "(i) trajetória bruta do detector x filtrada"),
+                       ("predicao", "erro da predição a k quadros (relatório da Opção 01)")):
         p = sub.add_parser(name, help=desc)
         p.add_argument("--refazer", action="store_true", help="roda o track.py de novo mesmo se já houver log")
     args = ap.parse_args()
     {"oclusao": exp_oclusao, "anotacao": exp_anotacao, "sigma_d": exp_sigma_d,
-     "trajetoria": exp_trajetoria}[args.exp](args.refazer)
+     "trajetoria": exp_trajetoria, "predicao": exp_predicao}[args.exp](args.refazer)
 
 
 if __name__ == "__main__":
