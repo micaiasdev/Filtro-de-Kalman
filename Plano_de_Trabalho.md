@@ -158,7 +158,7 @@ Divisão revista em 2026-12-07: a Pessoa B faz as tarefas manuais e manda o resu
 Para dar ponto, o sistema precisa saber **onde a bola quicou**: em qual lado, no tampo ou fora.
 | Tarefa | Dono |
 |---|---|
-| Ferramenta simples (`src/mesa.py`): clicar uma vez por posição de câmera os 4 cantos do tampo e a base da rede, e salvar em `mesa.json` | B |
+| Ferramenta simples (`src/mesa.py`): clicar uma vez por posição de câmera os 4 cantos do tampo e a base da rede, e salvar em `mesa.json` ✅ implementada em 2026-12-07 (`tests/test_mesa.py` confere a escala e o JSON; falta a Pessoa B rodar e clicar) | B |
 | A partir dos cliques: polígono do tampo, linha da rede (lado esquerdo × direito) e homografia do tampo (2,74 × 1,525 m) para converter o ponto do quique em metros | A |
 
 ### Fase 5: eventos (≈ 3–4 dias)

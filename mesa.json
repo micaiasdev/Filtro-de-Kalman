@@ -1,0 +1,43 @@
+{
+  "source": "files\\V04_pontos_take2_60fps.MOV",
+  "frame": 0,
+  "width": 1920,
+  "height": 1080,
+  "points": {
+    "fundo_esquerdo": [
+      127.54,
+      452.57
+    ],
+    "fundo_direito": [
+      673.37,
+      400.46
+    ],
+    "frente_direito": [
+      1570.29,
+      548.57
+    ],
+    "frente_esquerdo": [
+      1261.71,
+      1079.31
+    ],
+    "rede_esquerda": [
+      367.54,
+      567.77
+    ],
+    "rede_direita": [
+      965.49,
+      448.46
+    ]
+  },
+  "corners_order": [
+    "fundo_esquerdo",
+    "fundo_direito",
+    "frente_direito",
+    "frente_esquerdo"
+  ],
+  "table_m": [
+    2.74,
+    1.525
+  ],
+  "net_height_m": 0.1525
+}

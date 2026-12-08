@@ -79,6 +79,23 @@ Arquivos (versão a 960 px de largura):
 
 (Dados em `anotacoes/trechos_entrega.csv`, tempos calculados a 59,97 fps.)
 
+## Fase 4 — `mesa.json` (geometria da mesa)
+
+A ferramenta `src/mesa.py` foi implementada e o `mesa.json` foi salvo (quadro 0 do
+`V04_pontos_take2_60fps.MOV`, 1920×1080). Conferência geométrica feita:
+
+- Os 4 cantos formam um quadrilátero **convexo** e batem com o tampo na imagem.
+- Com a homografia e a correspondência abaixo, a **rede cai no meio do comprimento**:
+  `rede_esquerda → (1,35 m; 0,03 m)` e `rede_direita → (1,34 m; 1,53 m)`. Isto é,
+  x ≈ 1,34 m (ideal 1,37) e y cobrindo a largura (0 a 1,525 m) — erro de ~3 cm.
+- Correspondência usada (comprimento em **x**, largura em **y**):
+  `fundo_esquerdo = (0, 0)`, `fundo_direito = (0, 1,525)`,
+  `frente_direito = (2,74, 1,525)`, `frente_esquerdo = (2,74, 0)`.
+
+Observação: os rótulos são só a ordem dos cliques; o canto `frente_esquerdo` fica em
+y = 1079 (quase na borda inferior), mas dentro do quadro. A conferência completa pode ser
+refeita com `python src/mesa.py ... --frame 0` e a imagem `output/mesa_check.png`.
+
 ## Pendências da Pessoa B
 
 - **B3 (feito):** os 8 vídeos de `files/` (~843 MB) estão no Google Drive:
