@@ -1,0 +1,5 @@
+item,clipe,q_inicio,q_fim,n_quadros,t_inicio_s,t_fim_s,observacao
+jogada_video,V04_pontos_take2_60fps.MOV,11117,11318,202,185.37,188.72,"Rally com 4 quiques (q11150, q11198, q11246, q11294) e bola perto do corpo em q11288-11296; smash perto de q11310"
+trecho_corpo,V04_pontos_take2_60fps.MOV,11288,11296,9,188.23,188.36,"Bola junto ao corpo do jogador; a trilha fica no escuro 9 quadros e reencontra a bola em q11297. Atencao: ha um quique em q11294, entao a escuridao vem da mudanca de direcao, nao de oclusao fisica"
+quadro_distrator,V04_pontos_take2_60fps.MOV,11240,11240,1,187.43,187.43,"Bola + cabo de madeira/mao: 2 candidatos, distrator a 703 px (diam 9.2 px @960)"
+quadro_distrator,V04_pontos_take2_60fps.MOV,11420,11420,1,190.43,190.43,"Bola + mao/raquete ao fundo: 2 candidatos, distrator a 452 px (diam 9.1 px @960)"

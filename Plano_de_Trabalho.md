@@ -41,7 +41,7 @@ Legenda: ✅ pronto · ⚠️ falta ajustar ou escrever · ❌ falta fazer
 | R8 | Python/OpenCV/NumPy, ≥ 15 fps a 640×480, sem rastreador pronto nem rede neural | ~85 fps a 960×540 | ✅ · ⚠️ B mede a 640 px no notebook dele e A registra (Fase 3, B1) | B · A |
 | O1 | Relatório da Opção 01: comparação CV × CA, efeito de Σd na suavidade e no atraso, comportamento em oclusões de diferentes durações e **erro da predição a k quadros** | (ii) compara CV × CA e o efeito de Σd; (iii) cobre as oclusões. O erro a k quadros é uma tarefa da Fase 2 | ✅ CV × CA, Σd e oclusões · ✅ erro da predição a k quadros (`experimentos.py predicao`) | A |
 | E1 | Relatório PDF de 4 a 6 páginas | — | ❌ | A (B revisa) |
-| E2 | Código público + README (rodar com vídeo gravado) + vídeos da dupla (ou link) | Repositório `micaiasdev/Filtro-de-Kalman` (público); README de ping-pong | ⚠️ falta o link dos vídeos: B sobe os vídeos, A põe o link no README | B · A |
+| E2 | Código público + README (rodar com vídeo gravado) + vídeos da dupla (ou link) | Repositório `micaiasdev/Filtro-de-Kalman` (público); README de ping-pong | ✅ vídeos no Google Drive, link no README (A5 ainda registra o fps) | B · A |
 | E3 | Vídeo de 1 a 3 min com sobreposições e trecho de oclusão | — | ❌ | A (B escolhe a jogada) |
 
 Pesos da nota: Kalman 30% · integração e falhas 20% · experimentos 30% · clareza 20%.
@@ -139,10 +139,10 @@ Divisão revista em 2026-12-07: a Pessoa B faz as tarefas manuais e manda o resu
 
 | # | Tarefa | Dono | Espera |
 |---|---|---|---|
-| B1 | Medir o fps no notebook da Pessoa B: `.venv\Scripts\python src\track.py files\V04_pontos_take2_60fps.MOV --width 640 --no-video` e o mesmo comando sem `--no-video` (o fps sai na última linha); conferir no vídeo se a bola do fundo da mesa continua detectada. Mandar os dois valores, o processador, a memória e o sistema | B | — |
-| B2 | Passar as condições de captura para a Metodologia: modelo do celular, posição da câmera (altura, distância, ângulo), iluminação e data. A gravação é 1920×1080 a 60 fps | B | — |
-| B3 | Subir os 8 vídeos de `files/` e mandar o link | B | — |
-| B4 | Escolher os trechos: uma jogada do V04 para o vídeo, de preferência com a bola passando atrás da mão ou do corpo, e 1 ou 2 quadros com a bola e um distrator (pele, presilha) à vista, para as imagens intermediárias. Mandar o início e o fim da jogada e os números dos quadros | B | — |
+| B1 | Medir o fps no notebook da Pessoa B: `.venv\Scripts\python src\track.py files\V04_pontos_take2_60fps.MOV --width 640 --no-video` e o mesmo comando sem `--no-video` (o fps sai na última linha); conferir no vídeo se a bola do fundo da mesa continua detectada. Mandar os dois valores, o processador, a memória e o sistema ✅ (ver `anotacoes/medicoes_pessoa_b.md`) | B | — |
+| B2 | Passar as condições de captura para a Metodologia: modelo do celular, posição da câmera (altura, distância, ângulo), iluminação e data. A gravação é 1920×1080 a 60 fps ✅ (metadados em `anotacoes/medicoes_pessoa_b.md`) | B | — |
+| B3 | Subir os 8 vídeos de `files/` e mandar o link ✅ [Google Drive](https://drive.google.com/drive/folders/1hI6yRyRwKIwhXp1KErJS84v8nhU0duhL?usp=sharing) (o `take2(1)` virou `take3` no Drive) | B | — |
+| B4 | Escolher os trechos: uma jogada do V04 para o vídeo, de preferência com a bola passando atrás da mão ou do corpo, e 1 ou 2 quadros com a bola e um distrator (pele, presilha) à vista, para as imagens intermediárias. Mandar o início e o fim da jogada e os números dos quadros ✅ (`anotacoes/trechos_entrega.csv`) | B | — |
 | B5 | Revisar o PDF e o vídeo | B | A3, A4 |
 | A1 | Erro da predição a k quadros, que o relatório da Opção 01 pede. ✅ feito: `python src/experimentos.py predicao`, seção "Erro da predição a k quadros" do `relatorio/resultados.md` | A | — |
 | A2 | Imagens intermediárias (quadro → máscara HSV → máscara após a morfologia) e as justificativas da faixa HSV e de "todos os componentes + gating" (o experimento (i) já dá o número) | A | B4 |
@@ -158,7 +158,7 @@ Divisão revista em 2026-12-07: a Pessoa B faz as tarefas manuais e manda o resu
 Para dar ponto, o sistema precisa saber **onde a bola quicou**: em qual lado, no tampo ou fora.
 | Tarefa | Dono |
 |---|---|
-| Ferramenta simples (`src/mesa.py`): clicar uma vez por posição de câmera os 4 cantos do tampo e a base da rede, e salvar em `mesa.json` | B |
+| Ferramenta simples (`src/mesa.py`): clicar uma vez por posição de câmera os 4 cantos do tampo e a base da rede, e salvar em `mesa.json` ✅ implementada em 2026-12-07 (`tests/test_mesa.py` confere a escala e o JSON; falta a Pessoa B rodar e clicar) | B |
 | A partir dos cliques: polígono do tampo, linha da rede (lado esquerdo × direito) e homografia do tampo (2,74 × 1,525 m) para converter o ponto do quique em metros | A |
 
 ### Fase 5: eventos (≈ 3–4 dias)
@@ -218,9 +218,9 @@ futuro**, mais rápido que o vídeo.
 
 - [ ] Relatório de 4 a 6 páginas com as 5 seções, a divisão de tarefas e o nome dos dois
 - [ ] Código público com README (rodar a partir de vídeo gravado)
-- [ ] Vídeos da dupla junto do código ou por link
+- [x] Vídeos da dupla junto do código ou por link
 - [ ] Vídeo de 1 a 3 min com um trecho de oclusão
 - [ ] Tabelas e gráficos de (i), (ii) e (iii), com números
 - [ ] Erro da predição a k quadros, que o relatório da Opção 01 pede
-- [ ] fps ≥ 15 a 640×480 registrado
+- [x] fps ≥ 15 a 640×480 registrado
 - [ ] Os dois ensaiaram as perguntas da seção 6

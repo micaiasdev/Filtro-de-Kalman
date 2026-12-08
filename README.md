@@ -26,9 +26,11 @@ python -m venv .venv
 | `src/tracker.py` | Ciclo de vida da trilha: confirmação, gating χ² 99%, "no escuro" e troca por uma bola nova |
 | `src/track.py` | Programa principal: captura → detecção → predição → gating → correção → vídeo anotado e `log.csv` |
 | `src/annotate.py` | Anotação manual da bola e dos eventos (quique, rede): a referência dos experimentos |
+| `src/mesa.py` | Fase 4: marca os 4 cantos do tampo e a base da rede, salva `mesa.json` (base da homografia) |
 | `tests/test_kalman.py` | Confere o nosso filtro contra o `cv2.KalmanFilter` (os resultados devem coincidir) |
 | `tests/test_tracker.py` | Confere o ciclo de vida da trilha com detecções sintéticas |
 | `tests/test_anteparo.py` | Confere o anteparo virtual, o contorno da estimativa e os padrões do `track.py` (num vídeo sintético) |
+| `tests/test_mesa.py` | Confere a escala dos cliques e o JSON do `mesa.py` (sem GUI) |
 | `src/medir_ruido.py` | Mede o ruído do detector (bola parada no V01, rolando no V03) para escolher o Σm |
 | `src/crescimento_busca.py` | Calcula o crescimento da região de busca no escuro (justifica o `--max-dark`) |
 | `src/experimentos.py` | Experimentos da Fase 2 (`oclusao`: anteparo virtual no V03 e V02 e falhas naturais do V04; `anotacao`: conferência da referência manual e rastreador × anotação; `sigma_d`: três níveis de Σd nos modelos CV e CA, elefante × peixinho-dourado; `trajetoria`: trajetória bruta do detector × filtrada, com variância, erro contra a anotação, quadros recuperados e atraso; `predicao`: erro da predição a k quadros, CV × CA, e a região de busca depois de k quadros no escuro); saída em `output/experimentos/` |
@@ -39,7 +41,12 @@ python -m venv .venv
 | `Plano_de_Trabalho.md` | Fases do trabalho e divisão da dupla |
 
 Os vídeos gravados pela dupla ficam em `files/`. Essa pasta não vai para o GitHub por
-causa do tamanho (link: _a definir_).
+causa do tamanho; os originais estão no Google Drive:
+
+<https://drive.google.com/drive/folders/1hI6yRyRwKIwhXp1KErJS84v8nhU0duhL?usp=sharing>
+
+O arquivo `V04_pontos_take2_60fps(1).MOV` (outro take, não um pedaço do take2) foi
+renomeado para **take3** no Drive.
 
 ## Uso
 
@@ -55,6 +62,9 @@ causa do tamanho (link: _a definir_).
 
 # 3. anotar a referência manual (1 a cada 3 quadros)
 .venv\Scripts\python src\annotate.py files\V03_rolando_take1_60fps.MOV --step 3
+
+# 4. marcar a mesa (Fase 4): clique esquerdo nos 6 pontos; s salva o mesa.json
+.venv\Scripts\python src\mesa.py files\V04_pontos_take2_60fps.MOV --frame 100
 ```
 
 Principais opções do `track.py`:
