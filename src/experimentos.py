@@ -6,6 +6,16 @@ Uso:
     python src/experimentos.py sigma_d [--refazer]      (depois dos dois acima)
     python src/experimentos.py trajetoria [--refazer]   (depois do anotacao)
     python src/experimentos.py predicao [--refazer]     (reaproveita as rodadas do trajetoria)
+    python src/experimentos.py deteccao [--refazer]
+
+Passos do detector e faixa HSV (Figura 2 do relatório)
+------------------------------------------------------
+Nos dois quadros do V04 take2 com distrator escolhidos no B4, a Figura 2 mostra o quadro, a máscara HSV e a
+máscara depois do fechamento e da abertura, recortadas em volta da bola e do distrator. A faixa é conferida
+de três jeitos: (1) a cor do miolo da bola nos quadros anotados e a de caixas desenhadas dentro de cada objeto
+que poderia se passar pela bola (CAIXAS_COR); (2) um limite da faixa por vez, um passo para dentro e um para
+fora (VARIACOES_HSV), e também o padrão sem a morfologia: a bola continua detectada nos quadros anotados? Em
+quantos quadros aparece candidato a mais? (3) o laranja fixo que o track.py aprende no início de cada clipe.
 
 Erro da predição a k quadros (relatório da Opção 01)
 ----------------------------------------------------
@@ -135,6 +145,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib import patheffects as pe  # noqa: E402
 
 from crescimento_busca import semi_axes  # noqa: E402
 from detector import ColorBallDetector, Detection  # noqa: E402
@@ -244,6 +255,24 @@ INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 NIVEIS = ["teimoso", "intermediário", "nervoso"]             # (ii): os três níveis de cada modelo
 COR_MODELO = {"cv": SERIE[0], "ca": SERIE[1]}               # a cor segue o modelo em todas as figuras do (ii)
 TRACO_NIVEL = [":", "-", "--"]
+# ---- passos do detector e faixa HSV (V04 take2)
+QUADROS_DETECTOR = {11240: "cabo", 11420: "banqueta"}      # quadros com distrator escolhidos no B4 e o que ele é
+CAIXAS_COR = [  # (objeto, quadro, (x0, y0, x1, y1) a 960 px): caixas por inteiro dentro do objeto, conferidas na imagem
+    ("pele", 11420, (770, 182, 840, 202)),                  # antebraço do jogador da frente
+    ("pele", 11240, (905, 360, 916, 385)),                  # dedo do jogador da frente
+    ("cabo (madeira escura)", 11240, (908, 304, 918, 332)),
+    ("presilha da rede", 11240, (157, 288, 165, 298)),
+    ("borracha da raquete", 11420, (585, 200, 625, 265)),
+    ("parede bege", 11240, (20, 20, 130, 150)),
+    ("parede bege", 11240, (610, 20, 730, 140))]
+RAIO_MIOLO = 2.0            # px do centro anotado: o miolo da bola, sem a borda misturada com o fundo
+VARIACOES_HSV = [("H ≥ 15", "lo", 0, 15), ("H ≥ 17", "lo", 0, 17), ("S ≥ 120", "lo", 1, 120),
+                 ("S ≥ 180", "lo", 1, 180), ("V ≥ 100", "lo", 2, 100), ("V ≥ 180", "lo", 2, 180),
+                 ("H ≤ 22", "hi", 0, 22), ("H ≤ 28", "hi", 0, 28)]  # um limite por vez, a partir da faixa padrão
+SEM_MORFOLOGIA = "padrão sem fechamento e abertura"
+NA_BOLA, LONGE = 6.0, 20.0  # px da anotação: candidato na bola / candidato em outro objeto
+LADO_RECORTE = 32           # px dos recortes da Figura 2
+FIGS_DETECCAO = ["passos.png"]
 
 
 # ============================================================== utilidades
@@ -2176,6 +2205,235 @@ def exp_predicao(refazer):
     print(f"\nTabela e figura em {out} (a do relatório também em {FIG_RELATORIO})")
 
 
+# ============================================================== passos do detector e faixa HSV
+def detectores_hsv():
+    """O detector padrão e uma variação da faixa para cada linha de VARIACOES_HSV."""
+    dets = {"padrão": ColorBallDetector()}
+    for nome, lim, canal, valor in VARIACOES_HSV:
+        d = ColorBallDetector()
+        getattr(d, lim)[canal] = valor
+        dets[nome] = d
+    return dets
+
+
+def varredura_deteccao(video, vis, cache, refazer):
+    """Uma passada pelo vídeo, como no track.py: os candidatos de cada variação da faixa (e do padrão sem a
+    morfologia) em todos os quadros, os pixels HSV do miolo da bola nos quadros anotados (vis: quadro -> x, y)
+    e os quadros da Figura 2. Guardada em cache."""
+    if os.path.exists(cache) and not refazer:
+        with open(cache, "rb") as f:
+            return pickle.load(f)
+    dets = detectores_hsv()
+    padrao = dets["padrão"]
+    cap = cv2.VideoCapture(video)
+    w0, h0 = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    size = (WIDTH, int(round(h0 * WIDTH / w0)))
+    first = []
+    for _ in range(30):
+        ok, fr = cap.read()
+        if not ok:
+            break
+        first.append(cv2.resize(fr, size, interpolation=cv2.INTER_AREA))
+    for d in dets.values():
+        d.learn_static(first)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+
+    def candidatos(small):
+        c = {nome: [(o.x, o.y) for o in d.detect(small)[0]] for nome, d in dets.items()}
+        c[SEM_MORFOLOGIA] = [(o.x, o.y) for o in padrao.components(padrao.color_mask(small))]
+        return c
+
+    res, miolo, k, fim = {"cands": [], "quadros": {}, "static": padrao.static}, [], 0, False
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        while not fim:                         # em blocos: o vídeo inteiro não cabe na memória
+            bloco = []
+            while len(bloco) < 64:
+                ok, fr = cap.read()
+                if not ok:
+                    fim = True
+                    break
+                bloco.append(cv2.resize(fr, size, interpolation=cv2.INTER_AREA))
+            for small, c in zip(bloco, pool.map(candidatos, bloco)):
+                res["cands"].append(c)
+                if k in QUADROS_DETECTOR:
+                    res["quadros"][k] = small
+                if k in vis:
+                    x, y = vis[k]
+                    x0, y0 = max(int(x - RAIO_MIOLO), 0), max(int(y - RAIO_MIOLO), 0)
+                    win = cv2.cvtColor(small[y0:int(y + RAIO_MIOLO) + 2, x0:int(x + RAIO_MIOLO) + 2],
+                                       cv2.COLOR_BGR2HSV)
+                    py, px = np.mgrid[y0:y0 + win.shape[0], x0:x0 + win.shape[1]]
+                    miolo.append(win[np.hypot(px - x, py - y) <= RAIO_MIOLO])
+                k += 1
+    cap.release()
+    res["miolo"] = np.concatenate(miolo)
+    with open(cache, "wb") as f:
+        pickle.dump(res, f)
+    return res
+
+
+def resumo_hsv(px, det):
+    """Mediana e p5–p95 de H, S e V, a % dos pixels dentro da faixa do detector e, para os de fora, o limite que
+    os tira, nesta ordem: H mínimo, H máximo, S mínimo e V mínimo (o primeiro que falha)."""
+    px = np.asarray(px).reshape(-1, 3).astype(int)
+    out = {"n": len(px), "dentro": 100 * np.all((px >= det.lo) & (px <= det.hi), axis=1).mean()}
+    for i, c in enumerate("HSV"):
+        out[c] = (np.median(px[:, i]), np.percentile(px[:, i], 5), np.percentile(px[:, i], 95))
+    resto, fora = np.ones(len(px), bool), {}
+    for nome, falha in (("H<", px[:, 0] < det.lo[0]), ("H>", px[:, 0] > det.hi[0]),
+                        ("S<", px[:, 1] < det.lo[1]), ("V<", px[:, 2] < det.lo[2])):
+        fora[nome] = 100 * (resto & falha).mean()
+        resto &= ~falha
+    out["fora"] = fora
+    return out
+
+
+def alvos_figura(det, img, bola):
+    """Componentes da máscara limpa que viram candidatos: (rótulo, máscara do componente, candidato), com a
+    bola (o candidato mais perto da anotação) primeiro e o distrator (o mais longe) depois."""
+    limpa = det.clean(det.color_mask(img))
+    n, lab, _, cents = cv2.connectedComponentsWithStats(limpa, connectivity=8)
+    cands = sorted(det.components(limpa), key=lambda d: np.hypot(d.x - bola[0], d.y - bola[1]))
+    if len(cands) < 2 or np.hypot(cands[0].x - bola[0], cands[0].y - bola[1]) > NA_BOLA:
+        raise SystemExit("O quadro da Figura 2 deveria ter a bola e um distrator como candidatos")
+    comp = lambda d: lab == 1 + int(np.argmin(np.hypot(cents[1:, 0] - d.x, cents[1:, 1] - d.y)))
+    return [(comp(d), d) for d in (cands[0], cands[-1])]
+
+
+def fig_passos(quadros, bolas, det, path):
+    """Figura 2, no tamanho de impressão (176 mm): em cada quadro, a imagem inteira e, para a bola e o
+    distrator, o recorte em cor, a máscara HSV (passos 1 e 2 do detector) e a máscara depois do fechamento e da
+    abertura (passo 3), em que azul é o que a morfologia apagou e laranja o que ela acrescentou."""
+    mm = 1 / 25.4
+    W, H, tw, gt, g = 176.0, 31.5, 44.0, 3.2, 0.7                 # mm: figura, miniatura, vão, espaço
+    th = tw * 9 / 16
+    c = (th - g) / 2                                              # lado de cada recorte
+    meia = tw + gt + 3 * c + 2 * g
+    apagado, acrescentado = (np.array(matplotlib.colors.to_rgb(s)) * 255 for s in SERIE[:2])
+    fig = plt.figure(figsize=(W * mm, H * mm))
+
+    def eixo(x, y, w, h):
+        a = fig.add_axes([x / W, y / H, w / W, h / H])
+        a.set_axis_off()
+        return a
+
+    for i, (k, nome) in enumerate(QUADROS_DETECTOR.items()):
+        x0 = 0 if i == 0 else W - 1.2 - meia                      # 1,2 mm de margem para o título da coluna
+        img = quadros[k]
+        bruta = det.color_mask(img)
+        limpa = det.clean(bruta)
+        a = eixo(x0, 0, tw, th)
+        a.imshow(img[:, :, ::-1])
+        a.set_title(f"quadro {k}", fontsize=7, color=INK, pad=2, loc="left")
+        for j, (rot, (_, d)) in enumerate(zip(("bola", nome), alvos_figura(det, img, bolas[k]))):
+            cx = min(max(int(round(d.x)) - LADO_RECORTE // 2, 0), img.shape[1] - LADO_RECORTE)
+            cy = min(max(int(round(d.y)) - LADO_RECORTE // 2, 0), img.shape[0] - LADO_RECORTE)
+            a.add_patch(plt.Rectangle((cx - 0.5, cy - 0.5), LADO_RECORTE, LADO_RECORTE, fill=False, ec="white",
+                                      lw=0.7, path_effects=[pe.withStroke(linewidth=1.6, foreground=INK)]))
+            sl = np.s_[cy:cy + LADO_RECORTE, cx:cx + LADO_RECORTE]
+            depois = np.zeros((LADO_RECORTE, LADO_RECORTE, 3), np.uint8)
+            depois[limpa[sl] > 0] = 255
+            depois[(bruta[sl] > 0) & (limpa[sl] == 0)] = apagado
+            depois[(limpa[sl] > 0) & (bruta[sl] == 0)] = acrescentado
+            y = (1 - j) * (c + g)
+            for col, p in enumerate((img[sl][:, :, ::-1], np.repeat(bruta[sl][:, :, None], 3, 2), depois)):
+                b = eixo(x0 + tw + gt + col * (c + g), y, c, c)
+                b.imshow(p, interpolation="nearest")
+                if j == 0:
+                    b.set_title(("cor", "máscara\nHSV", "fechamento\ne abertura")[col], fontsize=6, color=INK2,
+                                pad=1.5, linespacing=0.95)
+            fig.text((x0 + tw + gt - 0.6) / W, (y + c / 2) / H, rot, rotation=90, ha="right", va="center",
+                     fontsize=6, color=INK2)
+    fig.savefig(path, dpi=300)
+    plt.close(fig)
+
+
+def mascaras_estaticas():
+    """O laranja fixo que o track.py aprende em cada clipe (mediana dos 30 primeiros quadros): quantos pixels,
+    onde, de que cor e, nos clipes anotados, quantas bolas anotadas depois do quadro 30 encostam nele."""
+    anotados = {os.path.normpath(v): p for v, p in ANOT.values()}
+    print("\nLaranja fixo aprendido no início de cada clipe (a região apagada da máscara):")
+    for video in sorted(glob.glob(os.path.join("files", "*.MOV"))):
+        cap = cv2.VideoCapture(video)
+        w0, h0 = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+        size = (WIDTH, int(round(h0 * WIDTH / w0)))
+        first = [cv2.resize(cap.read()[1], size, interpolation=cv2.INTER_AREA) for _ in range(30)]
+        cap.release()
+        det = ColorBallDetector()
+        det.learn_static(first)
+        ys, xs = np.nonzero(det.static)
+        txt = f"    {os.path.basename(video)}: {len(xs)} px"
+        if len(xs):
+            med = np.median(np.stack(first), axis=0).astype(np.uint8)
+            cor = np.median(cv2.cvtColor(med, cv2.COLOR_BGR2HSV)[det.segment(med) > 0], axis=0)
+            txt += (f" em x {xs.min()}–{xs.max()}, y {ys.min()}–{ys.max()}; HSV mediano "
+                    f"{', '.join(str(int(v)) for v in cor)}")
+        path = anotados.get(os.path.normpath(video))
+        if path:
+            toca = [k for k, (v, x, y, _) in load_anot(path, w0).items() if v and k >= 30
+                    and det.static[max(int(y) - 5, 0):int(y) + 6, max(int(x) - 5, 0):int(x) + 6].any()]
+            txt += f"; bolas anotadas que encostam nele depois do q30: {len(toca)} {toca[:10]}"
+        print(txt)
+
+
+def exp_deteccao(refazer):
+    out = os.path.join(OUT, "deteccao")
+    os.makedirs(out, exist_ok=True)
+    video, path = ANOT["V04"]
+    bad = ANOT_ERRADA.get("V04", set()) | ANOT_AMBIGUA.get("V04", set())
+    ann = {k: a for k, a in load_anot(path, video_width(video)).items() if k not in bad}
+    vis = {k: (x, y) for k, (v, x, y, _) in ann.items() if v}
+    res = varredura_deteccao(video, vis, os.path.join(out, "varredura.pkl"), refazer)
+    det = ColorBallDetector()                     # o detector padrão, com o laranja fixo aprendido na varredura
+    det.static = res["static"]
+
+    cands = res["cands"]
+    print(f"\nFaixa HSV: um limite por vez, V04 take2 ({len(vis)} quadros anotados com a bola visível; "
+          f"{len(cands)} quadros no total)\n")
+    print("| Faixa | bola detectada (anotados) | candidato em outro objeto (anotados) | quadros com 2+ candidatos |")
+    print("|---|---|---|---|")
+    for nome in cands[0]:
+        perto = [[np.hypot(cx - x, cy - y) for cx, cy in cands[k][nome]] for k, (x, y) in vis.items()]
+        print(f"| {nome} | {fmt(100 * np.mean([any(d <= NA_BOLA for d in p) for p in perto]))}% "
+              f"| {fmt(100 * np.mean([any(d > LONGE for d in p) for p in perto]))}% "
+              f"| {fmt(100 * np.mean([len(c[nome]) >= 2 for c in cands]), 2)}% |")
+
+    grupos = {f"bola (miolo, {len(vis)} quadros anotados)": [res["miolo"]]}
+    for obj, k, (x0, y0, x1, y1) in CAIXAS_COR:
+        grupos.setdefault(obj, []).append(cv2.cvtColor(res["quadros"][k], cv2.COLOR_BGR2HSV)[y0:y1, x0:x1])
+    distr = "madeira clara (os distratores da Figura 2)"
+    for k in QUADROS_DETECTOR:
+        hsv = cv2.cvtColor(res["quadros"][k], cv2.COLOR_BGR2HSV)
+        comp, _ = alvos_figura(det, res["quadros"][k], vis[k])[1]
+        grupos.setdefault(distr, []).append(hsv[comp])
+    print(f"\nCor de cada objeto (HSV do OpenCV), mediana (p5–p95), e % dos pixels dentro da faixa "
+          f"H {det.lo[0]}–{det.hi[0]}, S ≥ {det.lo[1]}, V ≥ {det.lo[2]}\n")
+    print("| Objeto | pixels | H | S | V | na faixa | fora pelo H mínimo / H máximo / S / V |")
+    print("|---|---|---|---|---|---|---|")
+    for obj, partes in grupos.items():
+        r = resumo_hsv(np.concatenate([p.reshape(-1, 3) for p in partes]), det)
+        print(f"| {obj} | {r['n']} | " + " | ".join(f"{r[c][0]:.0f} ({r[c][1]:.0f}–{r[c][2]:.0f})" for c in "HSV")
+              + f" | {fmt(r['dentro'], 0)}% | " + " / ".join(f"{fmt(v, 0)}%" for v in r["fora"].values()) + " |")
+
+    print("\nComponentes da Figura 2 (área antes e depois do fechamento e da abertura):")
+    for k in QUADROS_DETECTOR:
+        img = res["quadros"][k]
+        bruta = det.color_mask(img)
+        n_bruta, lab = cv2.connectedComponents(bruta, connectivity=8)
+        partes = []
+        for comp, d in alvos_figura(det, img, vis[k]):
+            antes = int(np.isin(lab, np.setdiff1d(lab[comp], [0])).sum())   # componentes da máscara HSV que viraram este
+            partes.append(f"({d.x:.0f}, {d.y:.0f}): {antes} → {int(d.area)} px²")
+        print(f"    q{k}: {n_bruta - 1} componentes na máscara HSV inteira; " + "; ".join(partes))
+    mascaras_estaticas()
+
+    fig_passos(res["quadros"], vis, det, os.path.join(out, "passos.png"))
+    os.makedirs(FIG_RELATORIO, exist_ok=True)
+    for name in FIGS_DETECCAO:
+        shutil.copy(os.path.join(out, name), os.path.join(FIG_RELATORIO, f"deteccao_{name}"))
+    print(f"\nFigura em {out} (a do relatório também em {FIG_RELATORIO})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="exp", required=True)
@@ -2183,12 +2441,13 @@ def main():
                        ("anotacao", "conferência da referência manual e rastreador x anotação"),
                        ("sigma_d", "(ii) ruído de processo (elefante x peixinho-dourado) e CV x CA"),
                        ("trajetoria", "(i) trajetória bruta do detector x filtrada"),
-                       ("predicao", "erro da predição a k quadros (relatório da Opção 01)")):
+                       ("predicao", "erro da predição a k quadros (relatório da Opção 01)"),
+                       ("deteccao", "passos do detector e faixa HSV (Figura 2 do relatório)")):
         p = sub.add_parser(name, help=desc)
         p.add_argument("--refazer", action="store_true", help="roda o track.py de novo mesmo se já houver log")
     args = ap.parse_args()
     {"oclusao": exp_oclusao, "anotacao": exp_anotacao, "sigma_d": exp_sigma_d,
-     "trajetoria": exp_trajetoria, "predicao": exp_predicao}[args.exp](args.refazer)
+     "trajetoria": exp_trajetoria, "predicao": exp_predicao, "deteccao": exp_deteccao}[args.exp](args.refazer)
 
 
 if __name__ == "__main__":
