@@ -3,8 +3,8 @@
 Uso:
     python relatorio/gerar_pdf.py [saida.pdf]      (padrão: output/relatorio/relatorio.pdf)
 
-O PDF fica em output/, que não vai para o repositório: as imagens intermediárias do detector
-podem mostrar os jogadores.
+O PDF fica em output/, que não vai para o repositório: ele sai do HTML e das figuras, que estão
+versionados, e é gerado de novo a cada mudança.
 """
 import re
 import shutil
