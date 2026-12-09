@@ -25,7 +25,11 @@
     </div>
   </div>
   <div class="capa-rodape"><span>github.com/micaiasdev/Filtro-de-Kalman</span><span>Dezembro de 2026</span></div>
-  <aside class="notes">0:20. Apresentar a dupla e o tema: rastrear a bola laranja com um filtro de Kalman nosso.</aside>
+  <aside class="notes">
+    <p><b>0:20.</b> Apresentar a dupla e o tema: a Opção 01, rastrear um objeto colorido. O objeto é a bola laranja
+    de ping-pong, e o filtro de Kalman é nosso, sem o <code>cv2.KalmanFilter</code>.</p>
+    <p>A cena do fundo é a jogada do V04 que volta na demonstração e nos resultados.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 2. o problema -->
@@ -33,35 +37,106 @@
   <div class="titulo"><h2>O problema <span class="ambar">e a ideia</span></h2></div>
   <div class="corpo colunas">
     <div>
-      <p>O detector acha a bola laranja em cada quadro, mas a medição dele:</p>
-      <ul class="lista-simples">
-        <li>treme de 1 a 2 px de um quadro para o outro;</li>
-        <li>some quando a bola fica atrás do jogador ou borrada;</li>
-        <li>às vezes acha outra coisa laranja, como a madeira clara ou o cabo da raquete.</li>
+      <h3>O detector sozinho</h3>
+      <ul class="lista-seta cinza">
+        <li><b>Treme</b>de um quadro para o outro, mais ainda com a bola borrada no jogo</li>
+        <li><b>Some</b>atrás da mão, do corpo e da raquete</li>
+        <li><b>Confunde</b>outro laranja também vira candidato: a madeira clara, o cabo da raquete</li>
       </ul>
-      <p class="texto-sec">Elefante (confia no modelo) × peixinho-dourado (segue a medição): o Σ<sub>d</sub> decide.</p>
     </div>
-    <ul class="lista-seta">
-      <li><b>Prever</b>o modelo diz onde a bola deve estar no próximo quadro</li>
-      <li><b>Corrigir</b>a medição puxa a estimativa, pesada pelas duas incertezas</li>
-      <li><b>Buscar</b>só vale o candidato dentro da região de busca; sem ele, segue a predição</li>
-    </ul>
+    <div>
+      <h3>O filtro de Kalman</h3>
+      <ul class="lista-seta">
+        <li><b>Prever</b>o modelo de movimento diz onde a bola deve estar no próximo quadro</li>
+        <li><b>Corrigir</b>a medição puxa a estimativa, com peso dado pelas duas incertezas</li>
+        <li><b>Buscar</b>só vale o candidato dentro da região de busca; sem ele, segue a predição</li>
+      </ul>
+    </div>
   </div>
-  <aside class="notes">0:30. O que o detector entrega e por que ele não basta. O filtro faz três coisas: prevê, corrige e busca.</aside>
+  <div class="escala">
+    <div class="escala-ponta"><b>Elefante</b>confia no modelo: liso, mas atrasa</div>
+    <div class="escala-barra"><span>o Σ<sub>d</sub> escolhe o ponto</span></div>
+    <div class="escala-ponta direita"><b>Peixinho-dourado</b>segue a medição: rápido, mas treme</div>
+  </div>
+  <aside class="notes">
+    <p><b>0:30.</b> O detector acha a bola pela cor, mas sozinho ele treme, perde a bola quando ela some atrás da mão
+    ou do corpo e às vezes aponta para outro objeto laranja.</p>
+    <p>O filtro faz três coisas a cada quadro: prevê pelo modelo de movimento, corrige com a medição e só aceita a
+    medição que cai na região de busca. Sem medição, segue só com a predição.</p>
+    <p>Quanto ele confia no modelo é o Σ<sub>d</sub>: o elefante lembra de tudo e demora a mudar; o peixinho-dourado
+    esquece tudo e copia a medição.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 3. gravações -->
 <section data-secao="metodologia">
   <div class="titulo"><h2>Treinos 1: <span class="ambar">as gravações</span></h2></div>
-  <div class="em-construcao"><b>Fase 2.</b> iPhone 12 a 0,5×, 60 fps, câmera parada. Um cartão para cada vídeo: V01 calibração, V02 quiques, V03 rolando e V04 pontos, com miniatura e o que cada um testa.</div>
-  <aside class="notes">0:30.</aside>
+  <div class="corpo videos">
+    <figure class="video-cartao">
+      <img src="imagens/v01.jpg" alt="V01: a bola parada sobre a mesa">
+      <figcaption><span class="selo">V01</span><h3>Calibração</h3>
+        <p>Bola parada em 5 posições: mede quanto o detector treme</p></figcaption>
+    </figure>
+    <figure class="video-cartao">
+      <img src="imagens/v02.jpg" alt="V02: a bola no ar, quicando sozinha">
+      <figcaption><span class="selo">V02</span><h3>Quiques</h3>
+        <p>Bola quicando sozinha: voo com a gravidade e o quique</p></figcaption>
+    </figure>
+    <figure class="video-cartao">
+      <img src="imagens/v03.jpg" alt="V03: a bola rolando até a rede">
+      <figcaption><span class="selo">V03</span><h3>Rolando</h3>
+        <p>Bola rolando até a rede: o movimento que o modelo descreve bem</p></figcaption>
+    </figure>
+    <figure class="video-cartao">
+      <img src="imagens/v04.jpg" alt="V04: um ponto disputado">
+      <figcaption><span class="selo">V04</span><h3>Pontos</h3>
+        <p>3 takes, ~7 min de jogo: oclusões, distratores e rebatidas</p></figcaption>
+    </figure>
+  </div>
+  <div class="ficha">
+    <span>iPhone 12, lente 0,5×</span><span>1920 × 1080 a 60 fps</span><span>câmera parada, mesa na diagonal</span>
+    <span>bola marcada à mão no V02, no V03 e em 2 jogadas do V04</span>
+  </div>
+  <aside class="notes">
+    <p><b>0:30.</b> Gravamos tudo em 1º/12, com o celular parado a ~1,5 m de altura, vendo a mesa na diagonal.</p>
+    <p>Cada vídeo testa uma coisa: o V01 mede o ruído do detector; o V02 tem voos e quiques; o V03, a bola rolando,
+    que o modelo de velocidade constante descreve bem; o V04 é o jogo, com tudo junto.</p>
+    <p>Marcamos a bola à mão em 955 quadros para ter uma referência: o clique fica a ~1,2 px do detector.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 4. calibrações -->
 <section data-secao="metodologia">
   <div class="titulo"><h2>Treinos 2: <span class="ambar">as calibrações</span></h2></div>
-  <div class="em-construcao"><b>Fase 2.</b> σ<sub>m</sub> = 2 px, medido com a bola parada (V01) e rolando (V03). A faixa HSV, com a Figura 2 e a Tabela 1 resumida.</div>
-  <aside class="notes">0:40.</aside>
+  <div class="corpo calibracoes">
+    <div>
+      <div class="numero">σ<sub>m</sub> = 2 px</div>
+      <p class="numero-rotulo">Ruído da medição</p>
+      <p class="texto-sec">Parada (V01) ou rolando (V03), a medição treme 0,1 a 0,5 px. No jogo, a bola borra:
+        com 2 px, o erro que o filtro declara bate com o observado no V04.</p>
+    </div>
+    <div>
+      <p class="numero-rotulo" style="margin-top: 0">Faixa HSV: cada limite tem um alvo</p>
+      <dl class="limites">
+        <dt>H 16–24</dt><dd>tira o que é mais vermelho: o cabo escuro, a presilha da rede e 88% da pele</dd>
+        <dt>S ≥ 150</dt><dd>tira o que é pálido: a parede bege, que tem o matiz da bola, e o resto da pele</dd>
+        <dt>V ≥ 140</dt><dd>tira a madeira das banquetas na sombra; 96% do miolo da bola fica dentro</dd>
+      </dl>
+    </div>
+  </div>
+  <figure class="figura-larga">
+    <img src="imagens/deteccao_passos.png" alt="Dois quadros do V04 e, para a bola e um distrator, o recorte em cor, a máscara HSV e a máscara depois do fechamento e da abertura">
+    <figcaption>A madeira clara iluminada cai na faixa e vira candidato: quem a descarta é a região de busca do filtro.</figcaption>
+  </figure>
+  <aside class="notes">
+    <p><b>0:40.</b> Duas calibrações, feitas antes de rastrear.</p>
+    <p>σ<sub>m</sub>: com a bola parada ou rolando, a medição treme menos de meio pixel. No jogo, a bola fica
+    borrada e coberta, e com 2 px o erro que o filtro declara bate com o observado (razão de 1,0 a 1,1).</p>
+    <p>A faixa HSV foi medida no V01 e conferida no V04. Cada limite tem um alvo: o H tira o vermelho do cabo e da
+    pele, o S tira a parede bege, o V tira a madeira na sombra.</p>
+    <p>Na figura, os passos do detector: a máscara HSV, depois o fechamento e a abertura. A madeira clara passa em
+    todos; vira candidato, e quem a descarta é o filtro.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 5. pipeline -->
@@ -78,70 +153,237 @@
     </div>
     <p class="nota">Repete a cada quadro, com dt = 1/fps do vídeo.</p>
   </div>
-  <aside class="notes">0:25. O laço de cada quadro, na ordem do track.py.</aside>
+  <aside class="notes">
+    <p><b>0:25.</b> O laço de cada quadro, na ordem do <code>track.py</code>: captura, detecção de todos os
+    candidatos, predição, gating pela distância de Mahalanobis, correção (ou, sem candidato, só a predição) e o
+    desenho.</p>
+    <p>O detector devolve todos os candidatos, e não só o maior componente, como sugere o enunciado: quem escolhe
+    é o gating.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 6. modelo -->
 <section data-secao="metodologia">
   <div class="titulo"><h2>O modelo <span class="ambar">do movimento</span></h2></div>
-  <div class="em-construcao"><b>Fase 2.</b> Estado do CV e do CA, D(dt), M, Σ<sub>d</sub> = σ<sub>d</sub>²GGᵀ e Σ<sub>m</sub> = σ<sub>m</sub>²I. Por que o CA: a gravidade vira um a<sub>y</sub> quase constante.</div>
-  <aside class="notes">0:45.</aside>
+  <div class="corpo"><div class="grade-2">
+    <div class="cartao largo">
+      <h3>Estado</h3>
+      <div class="formula">
+        $$\mathbf{x}_{\text{CV}} = [\,p_x,\ p_y,\ v_x,\ v_y\,]^\mathsf{T}$$
+        $$\mathbf{x}_{\text{CA}} = [\,p_x,\ p_y,\ v_x,\ v_y,\ a_x,\ a_y\,]^\mathsf{T}$$
+      </div>
+      <p>Em px, px/s e px/s². Só a posição é medida.</p>
+    </div>
+    <div class="cartao largo">
+      <h3>Transição</h3>
+      <div class="formula">
+        $$\mathbf{D}_{\text{CV}} = \begin{bmatrix} \mathbf{I} & dt\,\mathbf{I} \\ \mathbf{0} & \mathbf{I} \end{bmatrix}
+        \qquad
+        \mathbf{D}_{\text{CA}} = \begin{bmatrix} \mathbf{I} & dt\,\mathbf{I} & \tfrac{1}{2}dt^2\,\mathbf{I} \\ \mathbf{0} & \mathbf{I} & dt\,\mathbf{I} \\ \mathbf{0} & \mathbf{0} & \mathbf{I} \end{bmatrix}$$
+      </div>
+      <p>dt é o tempo real entre quadros: D é refeita a cada passo.</p>
+    </div>
+    <div class="cartao largo">
+      <h3>Medição</h3>
+      <div class="formula">
+        $$\mathbf{z} = \mathbf{M}\mathbf{x} + \text{ruído}, \qquad \mathbf{M} = [\,\mathbf{I}\ \ \mathbf{0}\,]\ \text{ou}\ [\,\mathbf{I}\ \ \mathbf{0}\ \ \mathbf{0}\,]$$
+        $$\Sigma_m = \sigma_m^2\,\mathbf{I}, \qquad \sigma_m = 2\ \text{px}$$
+      </div>
+    </div>
+    <div class="cartao largo">
+      <h3>Ruído de processo</h3>
+      <div class="formula">
+        $$\Sigma_d = \sigma_d^2\,\mathbf{G}\mathbf{G}^\mathsf{T}, \quad
+        \mathbf{G}_{\text{CV}} = \begin{bmatrix} \tfrac{1}{2}dt^2\,\mathbf{I} \\ dt\,\mathbf{I} \end{bmatrix}, \quad
+        \mathbf{G}_{\text{CA}} = \begin{bmatrix} \tfrac{1}{6}dt^3\,\mathbf{I} \\ \tfrac{1}{2}dt^2\,\mathbf{I} \\ dt\,\mathbf{I} \end{bmatrix}$$
+      </div>
+      <p>Uma aceleração (CV) ou um <i>jerk</i> (CA) aleatório em cada dt.</p>
+    </div>
+  </div>
+  <p class="porque"><b>Por que o CA:</b> no ar, a gravidade (~2000 px/s² na imagem) é uma aceleração quase constante.
+    O CV só a acompanha com atraso; o CA a põe no estado.</p></div>
+  <aside class="notes">
+    <p><b>0:45.</b> O estado: posição e velocidade no modelo de velocidade constante (CV); o de aceleração constante
+    (CA) acrescenta a aceleração. Tudo em pixels, porque a câmera vê a mesa na diagonal.</p>
+    <p>D avança o estado por dt, o tempo real entre quadros (59,96 a 59,97 fps). Só a posição é medida, com
+    σ<sub>m</sub> = 2 px nos dois eixos.</p>
+    <p>O ruído de processo supõe uma aceleração aleatória (CV, σ<sub>d</sub> em px/s²) ou uma variação dela (CA, em
+    px/s³), constante em cada intervalo: isso dá Σ<sub>d</sub> = σ<sub>d</sub>²GG<sup>T</sup>. Padrão: CA com 6000
+    px/s³; CV com 800 px/s².</p>
+    <p>Por que o CA: no voo, o CV atrasa 3,8 quadros; o CA, 0,3.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 7. prever, corrigir, buscar -->
 <section data-secao="metodologia">
   <div class="titulo"><h2>Prever, corrigir <span class="ambar">e buscar</span></h2></div>
-  <div class="em-construcao"><b>Fase 2.</b> Ganho K, gating d² ≤ 9,21 (χ² 99%), max-dark e o ciclo de vida da trilha: procurando → tentativa → medida → no escuro → perdida ou nova trilha.</div>
-  <aside class="notes">0:45.</aside>
+  <div class="corpo">
+    <div class="cartoes passos-kalman" style="grid-template-columns: 0.8fr 1.2fr 1fr">
+      <div class="cartao largo">
+        <h3>Prever</h3>
+        <div class="formula">
+          $$\mathbf{x}^- = \mathbf{D}\mathbf{x}$$
+          $$\Sigma^- = \mathbf{D}\Sigma\mathbf{D}^\mathsf{T} + \Sigma_d$$
+        </div>
+      </div>
+      <div class="cartao largo">
+        <h3>Buscar</h3>
+        <div class="formula">
+          $$\mathbf{r} = \mathbf{z} - \mathbf{M}\mathbf{x}^-, \quad \Sigma_r = \mathbf{M}\Sigma^-\mathbf{M}^\mathsf{T} + \Sigma_m$$
+          $$d^2 = \mathbf{r}^\mathsf{T}\Sigma_r^{-1}\mathbf{r} \le 9{,}21 \quad (\chi^2_2,\ 99\%)$$
+        </div>
+      </div>
+      <div class="cartao largo">
+        <h3>Corrigir</h3>
+        <div class="formula">
+          $$\mathbf{K} = \Sigma^-\mathbf{M}^\mathsf{T}\Sigma_r^{-1}, \quad \mathbf{x} = \mathbf{x}^- + \mathbf{K}\mathbf{r}$$
+          $$\Sigma = (\mathbf{I} - \mathbf{K}\mathbf{M})\,\Sigma^-$$
+        </div>
+      </div>
+    </div>
+    <svg class="diagrama" viewBox="0 0 1700 330" role="img" aria-label="Ciclo de vida da trilha" style="margin-top: 46px">
+      <defs>
+        <marker id="ponta" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse">
+          <path class="ponta" d="M0,0 L12,6 L0,12 z"/>
+        </marker>
+      </defs>
+      <!-- setas -->
+      <path class="seta" d="M250,48 H412" marker-end="url(#ponta)"/>
+      <text class="rotulo" x="331" y="34" text-anchor="middle">candidato</text>
+      <path class="seta" d="M670,48 H832" marker-end="url(#ponta)"/>
+      <text class="rotulo" x="751" y="34" text-anchor="middle">confirma</text>
+      <path class="seta" d="M930,96 V222" marker-end="url(#ponta)"/>
+      <text class="rotulo" x="915" y="166" text-anchor="end">nenhum candidato na busca</text>
+      <path class="seta" d="M1000,230 V104" marker-end="url(#ponta)"/>
+      <text class="rotulo" x="1015" y="166">candidato volta à busca</text>
+      <path class="seta" d="M840,278 H678" marker-end="url(#ponta)"/>
+      <text class="rotulo" x="759" y="264" text-anchor="middle">&gt; max-dark</text>
+      <path class="seta" d="M420,278 H125 V104" marker-end="url(#ponta)"/>
+      <text class="rotulo" x="140" y="190">recomeça</text>
+      <path class="seta" d="M1090,278 H1415 V219" marker-end="url(#ponta)"/>
+      <text class="rotulo" x="1250" y="306" text-anchor="middle">tentativa confirmada no escuro</text>
+      <path class="seta" d="M1415,115 V48 H1098" marker-end="url(#ponta)"/>
+      <text class="rotulo" x="1256" y="34" text-anchor="middle">substitui a trilha</text>
+      <!-- estados -->
+      <g class="no fraco"><rect x="0" y="0" width="250" height="96" rx="14"/>
+        <text x="125" y="44" text-anchor="middle">Procurando</text><text class="sub" x="125" y="72" text-anchor="middle">sem trilha</text></g>
+      <g class="no"><rect x="420" y="0" width="250" height="96" rx="14"/>
+        <text x="545" y="44" text-anchor="middle">Tentativa</text><text class="sub" x="545" y="72" text-anchor="middle">3 associações, ≥ 60 px/s</text></g>
+      <g class="no forte"><rect x="840" y="0" width="250" height="96" rx="14"/>
+        <text x="965" y="44" text-anchor="middle">Medindo</text><text class="sub" x="965" y="72" text-anchor="middle">corrige a cada quadro</text></g>
+      <g class="no fraco"><rect x="840" y="230" width="250" height="96" rx="14"/>
+        <text x="965" y="274" text-anchor="middle">No escuro</text><text class="sub" x="965" y="302" text-anchor="middle">só prevê; a busca cresce</text></g>
+      <g class="no fraco"><rect x="420" y="230" width="250" height="96" rx="14"/>
+        <text x="545" y="274" text-anchor="middle">Perdida</text><text class="sub" x="545" y="302" text-anchor="middle">max-dark: 20 (CA) ou 30 (CV)</text></g>
+      <g class="no"><rect x="1290" y="115" width="250" height="96" rx="14"/>
+        <text x="1415" y="159" text-anchor="middle">Nova trilha</text><text class="sub" x="1415" y="187" text-anchor="middle">nasce na bola de novo</text></g>
+    </svg>
+  </div>
+  <aside class="notes">
+    <p><b>0:45.</b> Prever: o estado e a covariância avançam pelo modelo.</p>
+    <p>Buscar: para cada candidato, a inovação r e a distância de Mahalanobis d². Se o modelo vale, d² segue uma χ²
+    com 2 graus de liberdade, e 9,21 é o corte de 99%: a elipse d² = 9,21 é a região de busca. Fica o candidato de
+    menor d².</p>
+    <p>Corrigir: o ganho K pesa as duas incertezas. Σ<sub>d</sub> pequeno dá K pequeno (elefante); grande, K perto
+    de 1 (peixinho-dourado).</p>
+    <p>A trilha nasce como tentativa e só é confirmada com 3 associações seguidas e velocidade ≥ 60 px/s: o laranja
+    parado não anda. Sem candidato, fica no escuro e a busca cresce; depois do max-dark, é descartada. No escuro,
+    uma tentativa confirmada vira a trilha nova.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 8. laboratório -->
 <section data-secao="demos">
   <div class="titulo"><h2>Laboratório <span class="ambar">simulado</span></h2></div>
   <div class="em-construcao"><b>Fase 7.</b> Bola simulada com a gravidade do V02 e um quique; ruído, falhas e o filtro ajustáveis; atalhos Elefante, Intermediário e Peixinho-dourado; gráficos do erro, do ganho K e da incerteza.</div>
-  <aside class="notes">1:15.</aside>
+  <aside class="notes"><p><b>1:15.</b></p></aside>
 </section>
 
 <!-- ======================================================================== 9. filtro ao vivo -->
 <section data-secao="demos">
   <div class="titulo"><h2>Filtro ao vivo <span class="ambar">no vídeo</span></h2></div>
   <div class="em-construcao"><b>Fase 5.</b> A jogada do V04 com medição, predição, estimativa, região de busca e trilha por cima; mudar o modelo, σ<sub>d</sub>, σ<sub>m</sub> ou max-dark refaz a trilha na hora.</div>
-  <aside class="notes">1:00.</aside>
+  <aside class="notes"><p><b>1:00.</b></p></aside>
 </section>
 
 <!-- ======================================================================== 10. anteparo -->
 <section data-secao="demos">
   <div class="titulo"><h2>Anteparo <span class="ambar">arrastável</span></h2></div>
   <div class="em-construcao"><b>Fase 6.</b> Um retângulo cinza sobre o V03 ou o V02 esconde a bola; a região de busca cresce, e o painel mostra o erro da predição e o desfecho.</div>
-  <aside class="notes">1:15.</aside>
+  <aside class="notes"><p><b>1:15.</b></p></aside>
 </section>
 
 <!-- ======================================================================== 11. bruta × filtrada -->
 <section data-secao="resultados">
   <div class="titulo"><h2>Bruta <span class="ambar">× filtrada</span></h2></div>
   <div class="em-construcao"><b>Fase 8.</b> A jogada do V04 tocando e o gráfico da altura da bola se desenhando quadro a quadro, com o erro acumulado e os números da Tabela 2.</div>
-  <aside class="notes">0:50.</aside>
+  <aside class="notes"><p><b>0:50.</b></p></aside>
 </section>
 
 <!-- ======================================================================== 12. experimentos -->
 <section data-secao="resultados">
   <div class="titulo"><h2>O que os experimentos <span class="ambar">mostram</span></h2></div>
   <div class="em-construcao"><b>Fase 8.</b> Três painéis em sequência: σ<sub>d</sub> (tremor × atraso), oclusões de 4 a 45 quadros e erro da predição a k quadros.</div>
-  <aside class="notes">1:00.</aside>
+  <aside class="notes"><p><b>1:00.</b></p></aside>
 </section>
 
 <!-- ======================================================================== 13. conclusão -->
 <section data-secao="conclusao">
   <div class="titulo"><h2>Conclusão <span class="ambar">e próximos passos</span></h2></div>
-  <div class="em-construcao"><b>Fase 2.</b> O que funcionou, o que não funcionou e o aprendizado; 64,6 fps (o enunciado pede 15); próximo passo: o placar.</div>
-  <aside class="notes">0:30.</aside>
+  <div class="corpo"><div class="conclusao">
+    <div class="cartao">
+      <h3>Funcionou</h3>
+      <ul>
+        <li>O nosso filtro coincide com o do OpenCV (diferença de 10<sup>−10</sup>)</li>
+        <li>O gating χ² escolheu a bola entre os candidatos</li>
+        <li>O CA tirou o atraso do CV nos voos (3,8 → 0,3 quadro), com o mesmo ruído</li>
+        <li>Rolando, a mesma trilha reencontrou a bola depois de até 30 quadros escondida</li>
+      </ul>
+    </div>
+    <div class="cartao">
+      <h3>Não funcionou</h3>
+      <ul>
+        <li>Quiques e rebatidas: nenhum dos dois modelos os prevê, e a bola sai da região de busca</li>
+        <li>Por isso, no jogo, a trajetória filtrada fica pior que a bruta</li>
+        <li>A predição só ajuda por ~10 quadros, entre um evento e outro</li>
+      </ul>
+    </div>
+    <div class="cartao">
+      <h3>Aprendizado</h3>
+      <ul>
+        <li>Com um detector preciso, quem limita é o modelo de movimento, não o ruído</li>
+        <li>Σ<sub>d</sub> e Σ<sub>m</sub> trocam suavidade por atraso e pelo tamanho da busca</li>
+        <li>Só a bola marcada à mão separou as falhas do detector das do modelo</li>
+      </ul>
+    </div>
+  </div>
+  <div class="fecho">
+    <div class="numero">64,6 fps</div>
+    <p>a 640 × 360 num notebook comum: <b>o enunciado pede 15</b>. Próximo passo: detectar o quique como um evento,
+      em vez de deixar a trilha no escuro, e daí <b>marcar o placar</b>.</p>
+  </div></div>
+  <aside class="notes">
+    <p><b>0:30.</b> Funcionou: o filtro bate com o do OpenCV; o gating escolheu a bola; o CA tirou o atraso nos voos;
+    a trilha atravessou oclusões de até 30 quadros com a bola rolando.</p>
+    <p>Não funcionou: quiques e rebatidas, que são justamente os eventos de um jogo. A bola sai da região de busca,
+    e uma trilha nova a reencontra 2 a 3 quadros depois.</p>
+    <p>Aprendizado: com um detector preciso, o limite é o modelo de movimento. O rastreador roda a 64,6 fps. O
+    próximo passo é tratar o quique como evento, o caminho para o placar.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 14. obrigado -->
-<section data-secao="conclusao">
-  <div class="titulo"><h2>Obrigado <span class="ambar">pela atenção</span></h2></div>
-  <div class="em-construcao"><b>Fase 2.</b> Perguntas e o link do repositório.</div>
-  <aside class="notes">0:05.</aside>
+<section class="final" data-secao="conclusao">
+  <img class="capa-fundo" src="../relatorio/figuras/b4_quadro_q11420.png" alt="">
+  <div class="capa-texto">
+    <h1>Obrigado <span class="ambar">pela atenção</span></h1>
+    <p class="subtitulo">Perguntas?</p>
+    <div class="pilulas">
+      <span class="pilula">github.com/micaiasdev/Filtro-de-Kalman</span>
+      <span class="pilula clara">Micaías · Luis Felipe</span>
+    </div>
+  </div>
+  <aside class="notes"><p><b>0:05.</b> Agradecer e abrir para perguntas. O código, o relatório e o link dos vídeos estão no repositório.</p></aside>
 </section>
 
 </div>

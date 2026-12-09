@@ -2300,10 +2300,11 @@ def alvos_figura(det, img, bola):
     return [(comp(d), d) for d in (cands[0], cands[-1])]
 
 
-def fig_passos(quadros, bolas, det, path):
+def fig_passos(quadros, bolas, det, path, tinta=INK, tinta2=INK2, fundo="white"):
     """Figura 2, no tamanho de impressão (176 mm): em cada quadro, a imagem inteira e, para a bola e o
     distrator, o recorte em cor, a máscara HSV (passos 1 e 2 do detector) e a máscara depois do fechamento e da
-    abertura (passo 3), em que azul é o que a morfologia apagou e laranja o que ela acrescentou."""
+    abertura (passo 3), em que azul é o que a morfologia apagou e laranja o que ela acrescentou. As cores do
+    texto e do fundo mudam para a versão da apresentação, de fundo escuro (src/apresentacao.py)."""
     mm = 1 / 25.4
     W, H, tw, gt, g = 176.0, 31.5, 44.0, 3.2, 0.7                 # mm: figura, miniatura, vão, espaço
     th = tw * 9 / 16
@@ -2324,7 +2325,7 @@ def fig_passos(quadros, bolas, det, path):
         limpa = det.clean(bruta)
         a = eixo(x0, 0, tw, th)
         a.imshow(img[:, :, ::-1])
-        a.set_title(f"quadro {k}", fontsize=7, color=INK, pad=2, loc="left")
+        a.set_title(f"quadro {k}", fontsize=7, color=tinta, pad=2, loc="left")
         for j, (rot, (_, d)) in enumerate(zip(("bola", nome), alvos_figura(det, img, bolas[k]))):
             cx = min(max(int(round(d.x)) - LADO_RECORTE // 2, 0), img.shape[1] - LADO_RECORTE)
             cy = min(max(int(round(d.y)) - LADO_RECORTE // 2, 0), img.shape[0] - LADO_RECORTE)
@@ -2340,11 +2341,11 @@ def fig_passos(quadros, bolas, det, path):
                 b = eixo(x0 + tw + gt + col * (c + g), y, c, c)
                 b.imshow(p, interpolation="nearest")
                 if j == 0:
-                    b.set_title(("cor", "máscara\nHSV", "fechamento\ne abertura")[col], fontsize=6, color=INK2,
+                    b.set_title(("cor", "máscara\nHSV", "fechamento\ne abertura")[col], fontsize=6, color=tinta2,
                                 pad=1.5, linespacing=0.95)
             fig.text((x0 + tw + gt - 0.6) / W, (y + c / 2) / H, rot, rotation=90, ha="right", va="center",
-                     fontsize=6, color=INK2)
-    fig.savefig(path, dpi=300)
+                     fontsize=6, color=tinta2)
+    fig.savefig(path, dpi=300, facecolor=fundo)
     plt.close(fig)
 
 

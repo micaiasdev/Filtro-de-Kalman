@@ -1,13 +1,20 @@
 """Gera o que a apresentação (apresentacao/index.html) usa e não vem pronto no repositório.
 
-Uso:
+Uso (da raiz do repositório):
     python src/apresentacao.py fontes [--pptx modelo.pptx]
+    python src/apresentacao.py figuras
 
 fontes
     Extrai do PPTX do modelo do Canva ("Black and Yellow Modern Industrial Progress Deck") as fontes que
     ele embute, Aileron Bold (títulos) e Arimo (texto), para apresentacao/fontes/, e escreve o
     LICENCAS.md com os dados que cada fonte traz na tabela 'name'. O PPTX fica fora do git (.gitignore);
     as fontes são livres e vão para o repositório. Sem o PPTX na pasta, usa as fontes já extraídas.
+
+figuras
+    Para apresentacao/imagens/: uma miniatura de cada vídeo (V01 a V04), com um anel âmbar em volta da bola,
+    e a Figura 2 do relatório (passos do detector) com texto claro e fundo transparente, para o fundo escuro
+    dos slides. Lê os vídeos de files/ e o cache da varredura do experimento de detecção
+    (python src/experimentos.py deteccao); sem o cache, refaz a varredura, que lê o V04 take2 inteiro.
 
 Como a extração funciona
     O PowerPoint guarda cada fonte embutida em EOT (Embedded OpenType): um cabeçalho seguido da fonte.
@@ -24,7 +31,15 @@ import zipfile
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APRESENTACAO = os.path.join(RAIZ, "apresentacao")
 FONTES = os.path.join(APRESENTACAO, "fontes")
+IMAGENS = os.path.join(APRESENTACAO, "imagens")
 MODELO_PPTX = "*Industrial Progress Deck*.pptx"
+
+V01 = os.path.join("files", "V01_calibracao_take1_60fps.MOV")
+# Miniaturas do slide 3: (arquivo, vídeo, quadro). Os quadros dos V02 a V04 têm anotação, que dá o centro do
+# anel; no V01, a bola parada é o único candidato do detector. O V04 q11240 é o da Figura 2.
+MINIATURAS = (("v01.jpg", "V01", 300), ("v02.jpg", "V02", 416), ("v03.jpg", "V03", 240), ("v04.jpg", "V04", 11240))
+TAMANHO_MINIATURA = (640, 360)
+AMBAR_BGR = (33, 166, 255)          # #ffa621, o âmbar do modelo
 
 EOT_MAGICO = 0x504C              # "LP", no byte 34 do cabeçalho
 EOT_COMPRIMIDO = 0x4             # TTEMBED_TTCOMPRESSED (MTX)
@@ -124,14 +139,74 @@ def extrair_fontes(pptx):
     print("apresentacao/fontes/LICENCAS.md")
 
 
+# ------------------------------------------------------------------------------------------------ figuras
+def quadro_reduzido(video, k):
+    """O quadro k do vídeo, lido em sequência desde o 0 e reduzido para a largura de trabalho, como no track.py
+    (pular direto para o quadro k num MOV HEVC pode cair num quadro vizinho)."""
+    import cv2
+    from experimentos import WIDTH
+    cap = cv2.VideoCapture(video)
+    w0, h0 = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    for _ in range(k + 1):
+        ok, fr = cap.read()
+        if not ok:
+            raise SystemExit(f"{video} acaba antes do quadro {k}")
+    cap.release()
+    return cv2.resize(fr, (WIDTH, int(round(h0 * WIDTH / w0))), interpolation=cv2.INTER_AREA)
+
+
+def gerar_figuras():
+    import cv2
+    import experimentos as ex
+    from detector import ColorBallDetector
+
+    os.makedirs(IMAGENS, exist_ok=True)
+    video, path = ex.ANOT["V04"]                            # o mesmo começo do exp_deteccao
+    fora = ex.ANOT_ERRADA.get("V04", set()) | ex.ANOT_AMBIGUA.get("V04", set())
+    ann = {k: a for k, a in ex.load_anot(path, ex.video_width(video)).items() if k not in fora}
+    vis = {k: (x, y) for k, (v, x, y, _) in ann.items() if v}
+    res = ex.varredura_deteccao(video, vis, os.path.join(ex.OUT, "deteccao", "varredura.pkl"), refazer=False)
+    det = ColorBallDetector()
+    det.static = res["static"]
+    ex.fig_passos(res["quadros"], vis, det, os.path.join(IMAGENS, "deteccao_passos.png"),
+                  tinta="#ffffff", tinta2="#bbbbbb", fundo="none")
+    print("apresentacao/imagens/deteccao_passos.png")
+
+    for arquivo, nome, k in MINIATURAS:
+        if nome == "V04":
+            img = res["quadros"][k].copy()                  # já lido em sequência pela varredura
+        else:
+            img = quadro_reduzido(V01 if nome == "V01" else ex.ANOT[nome][0], k)
+        if nome == "V01":
+            cands = ColorBallDetector().detect(img)[0]
+            if len(cands) != 1:
+                raise SystemExit(f"V01 q{k}: esperava só a bola parada, achei {len(cands)} candidatos")
+            x, y = cands[0].x, cands[0].y
+        else:
+            video, path = ex.ANOT[nome]
+            vis_k, x, y, _ = ex.load_anot(path, ex.video_width(video))[k]
+            if not vis_k:
+                raise SystemExit(f"{nome} q{k}: a bola não está visível na anotação")
+        cv2.circle(img, (int(round(x)), int(round(y))), 17, AMBAR_BGR, 3, cv2.LINE_AA)
+        img = cv2.resize(img, TAMANHO_MINIATURA, interpolation=cv2.INTER_AREA)
+        ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        with open(os.path.join(IMAGENS, arquivo), "wb") as f:     # o cv2.imwrite falha calado com o "ã" do caminho
+            f.write(jpg.tobytes())
+        print(f"apresentacao/imagens/{arquivo}  ({nome} q{k}, bola em {x:.0f}, {y:.0f})")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="etapa", required=True)
     p = sub.add_parser("fontes", help="extrai as fontes do PPTX do modelo")
     p.add_argument("--pptx", default=None, help=f"caminho do PPTX (padrão: {MODELO_PPTX} na raiz)")
+    sub.add_parser("figuras", help="miniaturas dos vídeos e a Figura 2 no fundo escuro")
     args = ap.parse_args()
+    os.chdir(RAIZ)                          # os caminhos dos vídeos e dos caches são relativos à raiz
     if args.etapa == "fontes":
         extrair_fontes(args.pptx)
+    elif args.etapa == "figuras":
+        gerar_figuras()
 
 
 if __name__ == "__main__":
