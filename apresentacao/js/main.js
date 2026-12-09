@@ -6,6 +6,7 @@ import RevealMath from "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/math
 import { Player, slideAtual, teclaDoPlayer } from "./player.js";
 import { montarAoVivo } from "./ao-vivo.js";
 import { montarAnteparo } from "./anteparo.js";
+import { montarLab } from "./lab.js";
 
 // data-secao de cada <section> -> rótulo na aba
 const SECOES = [
@@ -71,6 +72,7 @@ const demo = (id) => {
 };
 montarAoVivo(...demo("demo-ao-vivo"));
 montarAnteparo(...demo("demo-anteparo"));
+montarLab(document.getElementById("demo-lab")).catch((erro) => console.error(erro));
 for (const p of players.values()) p.iniciar().catch((erro) => console.error(erro));
 
 await deck.initialize();

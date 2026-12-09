@@ -296,10 +296,93 @@
 </section>
 
 <!-- ======================================================================== 8. laboratório -->
-<section data-secao="demos">
+<section class="demo" data-secao="demos">
   <div class="titulo"><h2>Laboratório <span class="ambar">simulado</span></h2></div>
-  <div class="em-construcao"><b>Fase 7.</b> Bola simulada com a gravidade do V02 e um quique; ruído, falhas e o filtro ajustáveis; atalhos Elefante, Intermediário e Peixinho-dourado; gráficos do erro, do ganho K e da incerteza.</div>
-  <aside class="notes"><p><b>1:15.</b></p></aside>
+  <div class="corpo lab" id="demo-lab">
+    <div>
+      <div class="lab-cena"></div>
+      <div class="lab-legenda">
+        <button class="lab-lancar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15L20 12z"/></svg>Lançar a bola</button>
+        <ul class="legenda">
+          <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-verdade" d="M-12 6Q0-12 12 6"/></svg>bola real</li>
+          <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-medicao" r="9"/></svg>medição</li>
+          <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-predicao" d="M-8 0H8M0-8V8"/></svg>predição</li>
+          <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><ellipse class="g-busca" rx="11" ry="7"/></svg>região de busca</li>
+          <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-trilha" d="M-12 6Q-4-10 4 0"/><circle class="g-estimativa" cx="5" cy="1" r="5"/></svg>estimativa</li>
+          <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><rect class="g-sem" x="-8" y="-11" width="16" height="22"/></svg>sem medição</li>
+        </ul>
+      </div>
+      <div class="lab-graficos" tabindex="0" role="group"
+           aria-label="Gráficos do laboratório. Setas andam um quadro; com Shift, dez; Esc devolve as setas aos slides.">
+        <figure data-grafico="erro"><figcaption><b>Erro (px)</b><span class="chave"><span><i style="--cor: var(--medicao)"></i>medição</span><span><i style="--cor: var(--estimativa)"></i>estimativa</span></span></figcaption></figure>
+        <figure data-grafico="ganho"><figcaption><b>Ganho K</b><span>da posição</span></figcaption></figure>
+        <figure data-grafico="incerteza"><figcaption><b>Incerteza (px)</b><span class="chave"><span><i style="--cor: var(--estimativa)"></i>estimativa</span><span><i class="tracejada" style="--cor: var(--medicao)"></i>σ<sub>m</sub></span></span></figcaption></figure>
+        <div class="dica" role="status" hidden></div>
+      </div>
+    </div>
+    <div class="painel">
+      <div class="campo">
+        <span class="campo-rotulo">Modelo</span>
+        <div class="botoes" role="group" aria-label="Modelo">
+          <button data-modelo="cv">CV · velocidade</button><button data-modelo="ca">CA · aceleração</button>
+        </div>
+      </div>
+      <div class="campo">
+        <label class="campo-rotulo" for="lab-sigma-d"><span>σ<sub>d</sub> · ruído de processo</span><output id="lab-sigma-d-valor"></output></label>
+        <input type="range" id="lab-sigma-d" min="0" max="1" step="0.001">
+        <div class="botoes" role="group" aria-label="Níveis de σd do experimento (ii)">
+          <button data-atalho="elefante">Elefante</button><button data-atalho="intermediario">Intermediário</button><button data-atalho="peixinho">Peixinho-dourado</button>
+        </div>
+      </div>
+      <div class="campos">
+        <div class="campo">
+          <label class="campo-rotulo" for="lab-sigma-m"><span>σ<sub>m</sub></span><output id="lab-sigma-m-valor"></output></label>
+          <input type="range" id="lab-sigma-m" min="0.5" max="8" step="0.5">
+        </div>
+        <div class="campo">
+          <label class="campo-rotulo" for="lab-max-dark"><span>max-dark</span><output id="lab-max-dark-valor"></output></label>
+          <input type="range" id="lab-max-dark" min="1" max="60" step="1">
+        </div>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo">A simulação</span>
+        <div class="campos tres">
+          <div class="campo">
+            <label class="campo-rotulo" for="lab-ruido"><span>Ruído</span><output id="lab-ruido-valor"></output></label>
+            <input type="range" id="lab-ruido" min="0" max="8" step="0.5">
+          </div>
+          <div class="campo">
+            <label class="campo-rotulo" for="lab-falhas"><span>Falhas</span><output id="lab-falhas-valor"></output></label>
+            <input type="range" id="lab-falhas" min="0" max="0.5" step="0.05">
+          </div>
+          <div class="campo">
+            <label class="campo-rotulo" for="lab-oclusao"><span>Oclusão</span><output id="lab-oclusao-valor"></output></label>
+            <input type="range" id="lab-oclusao" min="0" max="30" step="1">
+          </div>
+        </div>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo">Nos 96 quadros (1,6 s)</span>
+        <div id="lab-resumo" class="resumo"></div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p><b>1:15.</b> Uma bola simulada, com a gravidade (2072 px/s²) e a restituição (0,81) medidas no V02, e um
+    detector simulado que erra 2 px, o nosso σ<sub>m</sub>. Aqui sabemos onde a bola está de verdade, e o filtro roda
+    sozinho: toda medição corrige, sem a região de busca. Passar o mouse num gráfico mostra aquele quadro na cena (pelo
+    Tab, as setas andam quadro a quadro).</p>
+    <p>1. CV intermediário (σ<sub>d</sub> 800), "Lançar a bola". O ganho K começa perto de 1 (o filtro ainda não sabe
+    nada e confia na medição) e cai para 0,38. Atrás do anteparo (q22–33) não há correção: a incerteza sobe de 1,2 para
+    8 px, a predição do CV segue reta, a bola cai, e o erro chega a 68 px. A medição volta e a incerteza cai para 2 px.</p>
+    <p>2. Elefante (100): K de 0,15, só 11% do tremor da medição passa, mas a velocidade estimada é a de 10,6 quadros
+    atrás; no quique a estimativa continua descendo e o erro passa de 100 px. Peixinho-dourado (5000): K de 0,69, atraso
+    de 1,3 quadro, e metade do tremor passa.</p>
+    <p>3. CA: o atraso no voo some, e no escuro a predição segue a parábola (CA 6000: o maior erro sai do escuro e vai
+    para o quique, 31 px; nenhum modelo prevê o impulso da mesa). O tremor e o atraso do laboratório batem com a teoria
+    de regime do relatório: 24%, 51% e 3,8 e 1,3 quadros no CV, conferidos em tests/test_apresentacao.py.</p>
+    <p>Se sobrar tempo: oclusão de 25 quadros com o CA (max-dark 20): a trilha se perde e recomeça parada.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 9. filtro ao vivo -->

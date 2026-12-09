@@ -264,6 +264,64 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .resumo b { display: block; font: 700 36px/1.1 var(--fonte-titulo); color: var(--branco); white-space: nowrap; }
 .resumo span { font-size: 18px; color: var(--cinza); }
 
+/* ---------------------------------------------------------------- slide 8: laboratório */
+.lab { display: grid; grid-template-columns: 1090px 1fr; gap: 46px; align-items: start; }
+.lab .painel { gap: 22px; }
+.campos { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.campos.tres { grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.lab-cena .cena { display: block; width: 100%; height: auto; }
+.cena .fundo { fill: var(--preto); stroke: #262626; stroke-width: 1; }
+.cena .mesa { stroke: #6b6b6b; stroke-width: 3; }
+.cena .rotulo { fill: var(--cinza); font: 17px var(--fonte-texto); }
+.cena .anteparo-cena { fill: #787878; stroke: var(--branco); stroke-width: 2.5; }
+.cena .verdade { fill: none; stroke: rgba(255, 255, 255, 0.45); stroke-width: 1.5; }
+.cena .med { fill: none; stroke: var(--medicao); stroke-width: 1.5; }
+.cena .trilha { fill: none; stroke: var(--estimativa); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.cena .pred-hist, .cena .pred { stroke: var(--predicao); stroke-width: 2; stroke-linecap: round; }
+.cena .pred { stroke-width: 2.5; }
+.cena .bola { fill: var(--branco); }
+.cena .bola-escondida { fill: none; stroke: var(--branco); stroke-width: 2; stroke-dasharray: 3.5 3.5; }
+.cena .busca { fill: none; stroke: var(--predicao); stroke-width: 2; }
+.cena .med-atual { fill: none; stroke: var(--medicao); stroke-width: 2.5; }
+.cena .est-borda { fill: var(--preto); }
+.cena .est { fill: var(--estimativa); }
+.lab-legenda { display: flex; align-items: center; gap: 26px; margin: 12px 0 14px; }
+.lab-legenda .legenda { margin: 0; gap: 6px 22px; font-size: 18px; }
+.legenda .g-verdade { stroke: rgba(255, 255, 255, 0.6); stroke-width: 1.5; }
+.legenda .g-sem { fill: rgba(120, 120, 120, 0.5); stroke: none; }
+.lab-lancar { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 44px; padding: 6px 18px;
+  border: 2px solid var(--ambar); border-radius: 8px; background: var(--ambar); font: 700 20px var(--fonte-texto);
+  color: var(--preto); cursor: pointer; }
+.lab-lancar svg { width: 20px; height: 20px; fill: currentColor; }
+.lab-graficos { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
+.lab-graficos:focus-visible { outline: 3px solid var(--ambar); outline-offset: 8px; }
+.lab-graficos figure { margin: 0; }
+.lab-graficos figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  font-size: 17px; color: var(--cinza); }
+.lab-graficos figcaption b { font-size: 21px; color: var(--branco); }
+.chave { display: inline-flex; gap: 14px; }
+.chave i, .dica i { display: inline-block; width: 18px; margin-right: 6px; border-top: 3px solid var(--cor); vertical-align: middle; }
+.chave i.tracejada { border-top-style: dashed; }
+.dica { position: absolute; top: 44px; z-index: 3; display: grid; gap: 4px; padding: 10px 14px; pointer-events: none;
+  border: 1px solid #3a3a3a; border-radius: 8px; background: rgba(11, 11, 11, 0.95); font-size: 17px;
+  color: var(--cinza); white-space: nowrap; }
+.dica[hidden] { display: none; }
+.dica b { color: var(--branco); font-variant-numeric: tabular-nums; }
+
+/* gráficos de série no tempo (graficos.js) */
+.grafico-tempo { display: block; width: 100%; height: auto; overflow: visible; }
+.grafico-tempo .eixo text { fill: var(--cinza); font: 16px var(--fonte-texto); font-variant-numeric: tabular-nums; }
+.grafico-tempo .eixo path, .grafico-tempo .eixo line { stroke: #3a3a3a; }
+.grafico-tempo .grade line { stroke: #232323; }
+.grafico-tempo .faixas rect { fill: rgba(120, 120, 120, 0.22); }
+.grafico-tempo .marcas line { stroke: #6b6b6b; }
+.grafico-tempo .marcas text { fill: var(--cinza); font: 15px var(--fonte-texto); }
+.grafico-tempo .serie { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.grafico-tempo .referencias line { stroke-width: 1.5; stroke-dasharray: 6 5; }
+.grafico-tempo .cursor line { stroke: var(--branco); }
+.grafico-tempo .cursor circle { stroke: var(--fundo); stroke-width: 2; }
+.grafico-tempo .alvo { fill: transparent; cursor: crosshair; }
+
 /* ---------------------------------------------------------------- slide 10: o anteparo, na cor do track.py */
 /* a borda preta e branca, por dentro, destaca o cinza em qualquer fundo (a parede bege do V02, a mesa azul do V03)
    sem passar da área que esconde a bola */

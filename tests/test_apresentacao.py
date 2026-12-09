@@ -9,6 +9,11 @@
    candidatos e emula a pintura. Com os 11 anteparos da Tabela 4 (CV, σd 800), o slide tem de dar os mesmos
    quadros escondidos e o mesmo desfecho da tabela (tabela_oclusao.csv, copiada nos JSON), e o erro médio e o
    máximo da predição a menos de 1 px ou 5% dela.
+3. Laboratório (simulacao.js): a bola simulada com a gravidade do V02 e o filtro sozinho. Sem oclusão, o tremor que
+   passa e o atraso nos voos têm de bater com a teoria de regime do relatório (ruido_regime e lag_regime do
+   experimentos.py): o atraso a menos de 0,3 quadro, e o tremor a menos de 3 pontos percentuais fora dos elefantes,
+   que não chegam ao regime num voo de 1 s. Com a oclusão padrão, a incerteza tem de crescer a cada quadro no escuro
+   e cair na correção, e o CA, que prevê pela parábola, tem de errar menos no escuro que o CV.
 
 Uso:  python tests/test_apresentacao.py      (precisa do Node 18 ou mais novo no PATH)
 """
@@ -128,6 +133,27 @@ def test_tracker_js_igual_ao_python():
     return vistos
 
 
+NODE_LAB = """
+const [url_js, url_dados, pedido] = process.argv.slice(1);
+const { simular, filtrar, medir } = await import(new URL("simulacao.js", url_js));
+const { readFileSync } = await import("node:fs");
+const fisica = JSON.parse(readFileSync(new URL("simulacao.json", url_dados), "utf8"));
+const saida = {};
+for (const [modelo, sigmaD, maxDark] of JSON.parse(pedido)) {
+  const cfg = { modelo, sigmaD, sigmaM: 2, maxDark };
+  const rodar = (opcoes) => {
+    const sim = simular(fisica, opcoes), s = filtrar(sim, cfg);
+    return { sim, s, m: medir(sim, s, filtrar(sim, cfg, sim.medicoes.map((z, k) => z && sim.verdade[k]))) };
+  };
+  const livre = rodar({ oclusao: 0 }), oc = rodar({ oclusao: 12 }), [a, b] = oc.sim.escondida;
+  const erro = (k) => Math.hypot(oc.s[k].est[0] - oc.sim.verdade[k][0], oc.s[k].est[1] - oc.sim.verdade[k][1]);
+  saida[`${modelo} ${sigmaD}`] = { ...livre.m, sigma: oc.s.slice(a - 1, b + 1).map((o) => o.sigma),
+                                   erroEscuro: Math.max(...Array.from({ length: b - a }, (_, i) => erro(a + i))) };
+}
+process.stdout.write(JSON.stringify(saida));
+"""
+
+
 def test_anteparo_js_reproduz_tabela4():
     js = rodar_js(NODE_ANTEPARO, ["v03_rolando", "v02_quiques"])
     pior = 0.0
@@ -147,8 +173,35 @@ def test_anteparo_js_reproduz_tabela4():
     return pior
 
 
+def test_lab_reproduz_a_teoria():
+    import experimentos as ex
+    js = rodar_js(NODE_LAB, [[m, sd, 30 if m == "cv" else 20] for m, sd in ex.CONFIGS_II])
+    with open(RAIZ / "apresentacao" / "dados" / "simulacao.json", encoding="utf-8") as f:
+        g = json.load(f)["gravidade"]
+    elefantes = {("cv", 100), ("ca", 200)}
+    for m, sd in ex.CONFIGS_II:
+        r = js[f"{m} {sd}"]
+        _, tremor = ex.ruido_regime(m, sd)
+        tau = -ex.lag_regime(g, m, sd)[1] / (g / ex.FPS)
+        assert abs(r["atraso"] - tau) <= 0.3, (m, sd, "atraso", r["atraso"], tau)
+        if (m, sd) not in elefantes:
+            assert abs(r["tremor"] - tremor) <= 0.03, (m, sd, "tremor", r["tremor"], tremor)
+        sig = r["sigma"]                           # do quadro antes do escuro ao primeiro depois dele
+        assert all(a < b for a, b in zip(sig[:-2], sig[1:-1])), (m, sd, "a incerteza cresce no escuro", sig)
+        assert sig[-1] < sig[-2], (m, sd, "e cai na correção", sig)
+    for m in ("cv", "ca"):
+        niveis = [js[f"{mm} {sd}"] for mm, sd in ex.CONFIGS_II if mm == m]
+        assert niveis[0]["tremor"] < niveis[1]["tremor"] < niveis[2]["tremor"], (m, "o peixinho treme mais")
+    cv = [js[f"cv {sd}"]["atraso"] for sd in (100, 800, 5000)]
+    assert cv[0] > cv[1] > cv[2], ("o elefante atrasa mais", cv)
+    assert js["ca 6000"]["erroEscuro"] < js["cv 800"]["erroEscuro"], "o CA segue a parábola no escuro"
+    return {k: (round(100 * v["tremor"]), round(v["atraso"], 1)) for k, v in js.items()}
+
+
 if __name__ == "__main__":
     vistos = test_tracker_js_igual_ao_python()
     print(f"apresentacao: OK ({len(TRECHOS)} trechos × {len(CONFIGS)} configurações; status: {dict(vistos)})")
     pior = test_anteparo_js_reproduz_tabela4()
     print(f"anteparo: OK (11 casos da Tabela 4; maior diferença de erro = {pior:.0%} da folga)")
+    lab = test_lab_reproduz_a_teoria()
+    print(f"laboratório: OK (tremor %, atraso em quadros: {lab})")

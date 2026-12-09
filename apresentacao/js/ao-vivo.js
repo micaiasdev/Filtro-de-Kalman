@@ -1,5 +1,6 @@
 // Slide "Filtro ao vivo no vídeo": o painel ao lado do player. Cada mudança de modelo, σd, σm ou max-dark roda o
-// rastreador de novo sobre todos os candidatos do trecho e redesenha o quadro na tela.
+// rastreador de novo sobre todos os candidatos do trecho e redesenha o quadro na tela. Os controles do filtro
+// (ligarControles) servem também ao laboratório do slide 8.
 import { PADROES } from "./player.js";
 
 // os três níveis de σd de cada modelo no experimento (ii) (CONFIGS_II do experimentos.py)
@@ -15,32 +16,37 @@ const ESTADO = {
 
 // 2 algarismos significativos: o controle cai em 100, 800, 6000... e não em 6013
 const redondo = (v) => Number(v.toPrecision(2));
-const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
-export function montarAoVivo(painel, player) {
+/**
+ * Liga os controles do filtro de um painel (modelo, σd com os atalhos, σm e max-dark) a um alvo com `cfg` e
+ * `rodar(mudancas)`: o player deste slide ou o laboratório do slide 8. Os ids são `${prefixo}-sigma-d` e assim por
+ * diante, e os dois slides mudam o filtro do mesmo jeito.
+ */
+export function ligarControles(painel, alvo, prefixo) {
   const $ = (s) => painel.querySelector(s);
-  const sigmaD = $("#av-sigma-d"), sigmaM = $("#av-sigma-m"), maxDark = $("#av-max-dark");
+  const sigmaD = $(`#${prefixo}-sigma-d`), sigmaM = $(`#${prefixo}-sigma-m`), maxDark = $(`#${prefixo}-max-dark`);
 
   const posicao = (v, [a, b]) => Math.log(v / a) / Math.log(b / a);
   const valor = (t, [a, b]) => redondo(a * (b / a) ** t);
 
-  // o painel mostra a configuração do player
+  // o painel mostra a configuração do alvo
   function mostrarCfg() {
-    const { modelo, sigmaD: sd, sigmaM: sm, maxDark: md } = player.cfg;
+    const { modelo, sigmaD: sd, sigmaM: sm, maxDark: md } = alvo.cfg;
     painel.querySelectorAll("[data-modelo]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.modelo === modelo));
     sigmaD.value = posicao(sd, FAIXA_SIGMA_D[modelo]);
-    $("#av-sigma-d-valor").textContent = `${sd} ${UNIDADE[modelo]}`;
+    $(`#${prefixo}-sigma-d-valor`).textContent = `${sd} ${UNIDADE[modelo]}`;
     sigmaD.setAttribute("aria-valuetext", `${sd} ${UNIDADE[modelo]}`);    // e não a posição na escala log
     painel.querySelectorAll("[data-atalho]").forEach((b) =>
       b.setAttribute("aria-pressed", ATALHOS[modelo][b.dataset.atalho] === sd));
     sigmaM.value = sm;
-    $("#av-sigma-m-valor").textContent = `${String(sm).replace(".", ",")} px`;
+    $(`#${prefixo}-sigma-m-valor`).textContent = `${String(sm).replace(".", ",")} px`;
     maxDark.value = md;
-    $("#av-max-dark-valor").textContent = plural(md, "quadro", "quadros");
+    $(`#${prefixo}-max-dark-valor`).textContent = plural(md, "quadro", "quadros");
   }
 
   function mudar(mudancas) {
-    player.rodar(mudancas);
+    alvo.rodar(mudancas);
     mostrarCfg();
   }
 
@@ -48,13 +54,19 @@ export function montarAoVivo(painel, player) {
   painel.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (b?.dataset.modelo) mudar({ modelo: b.dataset.modelo, ...PADROES[b.dataset.modelo] });
-    else if (b?.dataset.atalho) mudar({ sigmaD: ATALHOS[player.cfg.modelo][b.dataset.atalho] });
+    else if (b?.dataset.atalho) mudar({ sigmaD: ATALHOS[alvo.cfg.modelo][b.dataset.atalho] });
   });
-  sigmaD.addEventListener("input", () => mudar({ sigmaD: valor(Number(sigmaD.value), FAIXA_SIGMA_D[player.cfg.modelo]) }));
+  sigmaD.addEventListener("input", () => mudar({ sigmaD: valor(Number(sigmaD.value), FAIXA_SIGMA_D[alvo.cfg.modelo]) }));
   sigmaM.addEventListener("input", () => mudar({ sigmaM: Number(sigmaM.value) }));
   maxDark.addEventListener("input", () => mudar({ maxDark: Number(maxDark.value) }));
   // solto o controle, as setas voltam a passar os slides
   for (const controle of [sigmaD, sigmaM, maxDark]) controle.addEventListener("change", () => controle.blur());
+  mostrarCfg();
+}
+
+export function montarAoVivo(painel, player) {
+  const $ = (s) => painel.querySelector(s);
+  ligarControles(painel, player, "av");
 
   // a jogada inteira, a cada rodada: quantos quadros em cada estado e o erro contra a anotação
   const anot = new Map();
@@ -86,6 +98,4 @@ export function montarAoVivo(painel, player) {
     if (s.gate) partes.push(`busca: raio ${s.gate[1][0].toFixed(0)} px`);
     $("#av-detalhe").textContent = partes.join(" · ");
   };
-
-  mostrarCfg();
 }
