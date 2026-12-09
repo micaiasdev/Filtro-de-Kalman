@@ -90,28 +90,65 @@ Saída em `output/<clipe>_<modelo>_<sigma>/` (ou `_ant_<x0>_<y0>_<x1>_<y1>` com 
 
 ## Apresentação
 
-Slides em HTML, com vídeos que avançam quadro a quadro e o filtro rodando no navegador. As fontes,
-as figuras e os dados já estão no repositório; os trechos de vídeo não (são gerados a partir de
-`files/`, no Windows, pelo codificador H.264 do Media Foundation):
+Slides em HTML (reveal.js) para a apresentação de até 10 minutos, com vídeos que avançam quadro a quadro e o
+filtro rodando no navegador. Ficam em `apresentacao/`, no branch `pessoa-a/apresentacao` (ainda fora da `main`).
+As fontes, as figuras e os dados já estão no repositório; os três trechos de vídeo não, e saem dos MOV originais.
 
-```powershell
-# trechos de vídeo (apresentacao/videos/); sem etapa, refaz também fontes, figuras e dados
-.venv\Scripts\python src\apresentacao.py videos
+### Como rodar, do zero (Windows)
 
-# abre a apresentação no navegador (servidor local em http://127.0.0.1:8000/apresentacao/)
-.venv\Scripts\python apresentacao\abrir.py
-```
+1. Baixe o repositório e passe para o branch da apresentação. Quem já tem o clone roda só `git fetch origin` e o
+   `git switch`:
 
-Precisa de internet para o reveal.js, o KaTeX e o D3, que vêm de CDN. Teclas: setas para os slides,
-**S** abre a janela do apresentador (notas e cronômetro; permita a janela pop-up), **O** mostra todos os slides.
-Nos slides com vídeo: **espaço** ou **K** toca e pausa, **vírgula** e **ponto** andam 1 quadro, **J** e **L**
-andam 10, **H** volta ao início do trecho. O filtro desses slides é o `apresentacao/js/kalman.js` e
-`tracker.js`, a tradução do `src/kalman.py` e `src/tracker.py` conferida pelo `tests/test_apresentacao.py`.
-No slide do anteparo, arraste o retângulo cinza ou puxe um canto; com o foco nele (Tab), as setas o movem,
-Shift e as setas mudam o tamanho, e Esc devolve as setas aos slides.
-No laboratório simulado, uma bola com a gravidade e a restituição do V02 passa pelo filtro sozinho
-(`apresentacao/js/simulacao.js`); passar o mouse nos gráficos mostra aquele quadro na cena, e com o foco neles
-(Tab) as setas andam quadro a quadro.
+   ```powershell
+   git clone https://github.com/micaiasdev/Filtro-de-Kalman.git
+   cd Filtro-de-Kalman
+   git switch pessoa-a/apresentacao
+   ```
+
+2. Crie o ambiente Python, como na seção Instalação, se ainda não tiver o `.venv`.
+3. Do Google Drive (link na seção Estrutura), copie para a pasta `files/` os três vídeos que os slides usam:
+   `V02_quiques_take2_60fps.MOV`, `V03_rolando_take1_60fps.MOV` e `V04_pontos_take2_60fps.MOV` (este é o take2
+   original, e não o que o Drive chama de take3).
+4. Gere os trechos de vídeo. O script lê cada MOV desde o começo, então leva alguns minutos; no fim, ele confere
+   cada trecho e imprime a distância ao cache. Saem ~26 MB em `apresentacao/videos/`, que não vão para o git:
+
+   ```powershell
+   .venv\Scripts\python src\apresentacao.py videos
+   ```
+
+5. Abra a apresentação. O comando sobe um servidor local e abre o navegador em
+   <http://127.0.0.1:8000/apresentacao/> (ou na próxima porta livre); Ctrl+C no terminal fecha o servidor:
+
+   ```powershell
+   .venv\Scripts\python apresentacao\abrir.py
+   ```
+
+Cuidados:
+
+- **Abra sempre pelo `abrir.py`.** Aberto com dois cliques no `index.html`, o navegador bloqueia as fontes e
+  os módulos JavaScript.
+- **Navegador:** use o Chrome ou o Edge, onde a apresentação foi testada.
+- **Internet:** precisa dela, porque o reveal.js, o KaTeX e o D3 vêm de CDN.
+- **Sem Windows ou sem os MOV:** o passo 4 não roda, porque o recorte usa o codificador H.264 do Media
+  Foundation, que só existe no Windows. Os slides abrem do mesmo jeito, mas os de vídeo (1, 9 e 10) mostram um
+  aviso no lugar da imagem. Basta copiar os três MP4 de `apresentacao/videos/` de quem já os gerou para a mesma
+  pasta.
+- **Para refazer tudo:** `src\apresentacao.py` sem etapa refaz também as fontes, as figuras e os dados.
+  Isso pede os caches dos experimentos em `output/` e não é preciso para apresentar.
+
+### Teclas e demonstrações
+
+- **Navegação:** as setas passam os slides, **S** abre a janela do apresentador (notas, tempo de cada slide e
+  cronômetro; permita a janela pop-up) e **O** mostra todos os slides.
+- **Slides com vídeo:** **espaço** ou **K** toca e pausa, **vírgula** e **ponto** andam 1 quadro, **J** e
+  **L** andam 10 e **H** volta ao início do trecho.
+- **Filtro dos slides:** é o `apresentacao/js/kalman.js` e o `tracker.js`, a tradução do `src/kalman.py` e do
+  `src/tracker.py`, conferida pelo `tests/test_apresentacao.py`.
+- **Laboratório simulado (slide 8):** uma bola com a gravidade e a restituição do V02 passa pelo filtro sozinho
+  (`apresentacao/js/simulacao.js`). Passar o mouse nos gráficos mostra aquele quadro na cena; com o foco neles
+  (Tab), as setas andam quadro a quadro.
+- **Anteparo (slide 10):** arraste o retângulo cinza ou puxe um canto. Com o foco nele (Tab), as setas o
+  movem, Shift e as setas mudam o tamanho, e Esc devolve as setas aos slides.
 
 ## Cores do vídeo de saída
 
