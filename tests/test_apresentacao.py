@@ -14,10 +14,15 @@
    experimentos.py): o atraso a menos de 0,3 quadro, e o tremor a menos de 3 pontos percentuais fora dos elefantes,
    que não chegam ao regime num voo de 1 s. Com a oclusão padrão, a incerteza tem de crescer a cada quadro no escuro
    e cair na correção, e o CA, que prevê pela parábola, tem de errar menos no escuro que o CV.
+4. Bruta × filtrada (comparacao.js): na jogada do V04, com o CV 800 e o CA 6000 do experimento (i), as contagens
+   acumuladas do slide (quadros anotados, perto da bola, perdidos e recuperados) têm de ser, em todos os quadros, as
+   das regras do exp_trajetoria (maior, filtrada e R_BOLA do experimentos.py), aplicadas aqui à saída do
+   tracker.BallTracker.
 
 Uso:  python tests/test_apresentacao.py      (precisa do Node 18 ou mais novo no PATH)
 """
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -154,6 +159,50 @@ process.stdout.write(JSON.stringify(saida));
 """
 
 
+# As contagens do slide "Bruta × filtrada" na jogada, quadro a quadro
+NODE_JOGADA = """
+const [url_js, url_dados, pedido] = process.argv.slice(1);
+const { rodar_rastreador } = await import(new URL("tracker.js", url_js));
+const { compararTrajetorias } = await import(new URL("comparacao.js", url_js));
+const { readFileSync } = await import("node:fs");
+const d = JSON.parse(readFileSync(new URL("v04_jogada.json", url_dados), "utf8"));
+const saida = {};
+for (const [modelo, sigma, maxDark] of JSON.parse(pedido)) {
+  const s = rodar_rastreador(d.cands, [modelo, sigma, maxDark], 1 / d.fps, 2);
+  saida[`${modelo} ${sigma}`] = compararTrajetorias(d, s).conta;
+}
+process.stdout.write(JSON.stringify(saida));
+"""
+
+
+def test_bruta_filtrada_como_o_experimento():
+    import experimentos as ex
+    with open(RAIZ / "apresentacao" / "dados" / "v04_jogada.json", encoding="utf-8") as f:
+        d = json.load(f)
+    js = rodar_js(NODE_JOGADA, [list(c) for c in ex.CONFIGS_I])
+    anot = {k: (x, y) for k, x, y in d["anot"]}
+    desloc = d["q0"] - d["pre"]
+    perto = lambda p, a: p is not None and math.hypot(p[0] - a[0], p[1] - a[1]) <= ex.R_BOLA  # noqa: E731
+    finais = {}
+    for c in ex.CONFIGS_I:
+        saidas = rodar_python(d, (*c, 2.0))
+        conta = dict(anotados=0, pertoBruta=0, pertoFiltrada=0, perdidos=0, recuperados=0)
+        for i in range(d["q1"] - d["q0"] + 1):
+            k, o = d["q0"] + i, saidas[desloc + i]
+            bruta = ex.maior(d["cands"][desloc + i])
+            filtrada = o["est"] if o["status"] in ("medido", "nova_trilha", "no_escuro") else None
+            if k in anot:
+                pb, pf = perto(bruta, anot[k]), perto(filtrada, anot[k])
+                conta["anotados"] += 1
+                conta["pertoBruta"] += pb
+                conta["pertoFiltrada"] += pf
+                conta["perdidos"] += pb and not pf
+                conta["recuperados"] += bruta is None and pf
+            assert js[f"{c[0]} {c[1]}"][i] == conta, (c, k, js[f"{c[0]} {c[1]}"][i], conta)
+        finais[f"{c[0]} {c[1]}"] = conta
+    return finais
+
+
 def test_anteparo_js_reproduz_tabela4():
     js = rodar_js(NODE_ANTEPARO, ["v03_rolando", "v02_quiques"])
     pior = 0.0
@@ -205,3 +254,5 @@ if __name__ == "__main__":
     print(f"anteparo: OK (11 casos da Tabela 4; maior diferença de erro = {pior:.0%} da folga)")
     lab = test_lab_reproduz_a_teoria()
     print(f"laboratório: OK (tremor %, atraso em quadros: {lab})")
+    jogada = test_bruta_filtrada_como_o_experimento()
+    print(f"bruta × filtrada: OK (contagens no fim da jogada: {jogada})")

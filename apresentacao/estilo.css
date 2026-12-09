@@ -123,12 +123,6 @@ section.capa::after { z-index: 1; }
 .capa-texto .subtitulo { max-width: 1000px; margin: 34px 0 52px; font-size: 37px; line-height: 1.25; }
 .capa-rodape { position: absolute; left: 110px; bottom: 90px; z-index: 2; display: flex; gap: 140px; font-size: 20px; }
 
-/* ---------------------------------------------------------------- espaço reservado das próximas fases */
-.em-construcao { position: absolute; left: var(--margem); right: var(--margem); top: 440px; z-index: 1;
-  padding: 38px 46px; border: 2px dashed rgba(255, 166, 33, 0.55); border-radius: 22px;
-  font-size: 26px; color: var(--cinza); }
-.em-construcao b { color: var(--ambar); }
-
 /* ---------------------------------------------------------------- fórmulas (KaTeX) */
 .reveal .katex { font-size: 1.1em; }
 .reveal .katex-display { margin: 10px 0; text-align: left; }
@@ -217,11 +211,11 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .player .erro code { color: var(--ambar); }
 
 .transporte { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-.transporte button, .painel button { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+.transporte button, .painel button, .botoes button { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 44px; padding: 6px 16px; border: 2px solid #3a3a3a; border-radius: 8px; background: #1b1b1b;
   font: 700 20px var(--fonte-texto); color: var(--branco); cursor: pointer; }
-.transporte button:hover, .painel button:hover { border-color: var(--ambar); }
-.transporte button[aria-pressed="true"], .painel button[aria-pressed="true"],
+.transporte button:hover, .painel button:hover, .botoes button:hover { border-color: var(--ambar); }
+.transporte button[aria-pressed="true"], .painel button[aria-pressed="true"], .botoes button[aria-pressed="true"],
 .transporte .tocar { border-color: var(--ambar); background: var(--ambar); color: var(--preto); }
 .transporte svg { display: block; width: 22px; height: 22px; fill: currentColor; }
 .transporte .tocar { min-width: 64px; }
@@ -308,19 +302,28 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .dica[hidden] { display: none; }
 .dica b { color: var(--branco); font-variant-numeric: tabular-nums; }
 
-/* gráficos de série no tempo (graficos.js) */
-.grafico-tempo { display: block; width: 100%; height: auto; overflow: visible; }
-.grafico-tempo .eixo text { fill: var(--cinza); font: 16px var(--fonte-texto); font-variant-numeric: tabular-nums; }
-.grafico-tempo .eixo path, .grafico-tempo .eixo line { stroke: #3a3a3a; }
-.grafico-tempo .grade line { stroke: #232323; }
-.grafico-tempo .faixas rect { fill: rgba(120, 120, 120, 0.22); }
-.grafico-tempo .marcas line { stroke: #6b6b6b; }
-.grafico-tempo .marcas text { fill: var(--cinza); font: 15px var(--fonte-texto); }
-.grafico-tempo .serie { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.grafico-tempo .referencias line { stroke-width: 1.5; stroke-dasharray: 6 5; }
-.grafico-tempo .cursor line { stroke: var(--branco); }
-.grafico-tempo .cursor circle { stroke: var(--fundo); stroke-width: 2; }
-.grafico-tempo .alvo { fill: transparent; cursor: crosshair; }
+/* gráficos (graficos.js): texto na cor do texto, grade e eixos discretos, linhas de 2 px e marcadores com um anel da
+   cor do fundo */
+.grafico { display: block; width: 100%; height: auto; overflow: visible; }
+.grafico .eixo text { fill: var(--cinza); font: 16px var(--fonte-texto); font-variant-numeric: tabular-nums; }
+.grafico .eixo path, .grafico .eixo line { stroke: #3a3a3a; }
+.grafico .grade line { stroke: #232323; }
+.grafico .titulo-eixo { fill: var(--cinza); font: 16px var(--fonte-texto); }
+.grafico .faixas rect { fill: rgba(120, 120, 120, 0.22); }
+.grafico .marcas line { stroke: #6b6b6b; }
+.grafico .marcas text { fill: var(--cinza); font: 15px var(--fonte-texto); }
+.grafico .serie { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.grafico .ponto, .grafico .marcador { stroke: var(--fundo); stroke-width: 1.5; }
+.grafico .marcador.oco { fill: var(--fundo); stroke-width: 2.5; }
+.grafico .rotulos text { fill: var(--branco); font: 700 16px var(--fonte-texto); }
+.grafico .referencias line { stroke-width: 1.5; stroke-dasharray: 6 5; }
+.grafico .referencias g line { stroke: var(--predicao); }          /* no GraficoXY: a borda da região de busca */
+.grafico .referencias text { fill: var(--cinza); font: 16px var(--fonte-texto); }
+.grafico .destaque { fill: none; stroke: var(--branco); stroke-width: 2; }
+.grafico .cursor line { stroke: var(--branco); }
+.grafico .cursor circle { stroke: var(--fundo); stroke-width: 2; }
+.grafico .alvo { fill: transparent; cursor: crosshair; }
+.grafico .alvo.clicavel { cursor: pointer; }
 
 /* ---------------------------------------------------------------- slide 10: o anteparo, na cor do track.py */
 /* a borda preta e branca, por dentro, destaca o cinza em qualquer fundo (a parede bege do V02, a mesa azul do V03)
@@ -337,6 +340,41 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .anteparo .alca[data-alca="ne"] { right: -16px; top: -16px; cursor: nesw-resize; }
 .anteparo .alca[data-alca="sw"] { left: -16px; bottom: -16px; cursor: nesw-resize; }
 .anteparo .alca[data-alca="se"] { right: -16px; bottom: -16px; cursor: nwse-resize; }
+
+/* ---------------------------------------------------------------- slide 11: bruta × filtrada */
+.bruta-filtrada { display: grid; grid-template-columns: 880px 1fr; gap: 46px; align-items: start; }
+.bruta-filtrada .legenda { gap: 6px 22px; margin-top: 10px; font-size: 18px; }
+.bf-contagem { margin-top: 18px; }
+.bf-lado { display: grid; gap: 12px; }
+.bf-modelo { justify-content: flex-start; align-items: center; }
+.bf-grafico { position: relative; margin: 0; }
+.bf-grafico .chave { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-bottom: 4px; font-size: 17px; color: var(--cinza); }
+.chave i.ponto { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--cor); }
+.chave i.faixa { width: 16px; height: 16px; border: 0; background: rgba(120, 120, 120, 0.45); }
+.tabela { width: 100%; border-collapse: collapse; font-size: 19px; color: var(--cinza); font-variant-numeric: tabular-nums; }
+.tabela th { padding: 4px 10px 6px; border-bottom: 1px solid #3a3a3a; font: 400 16px/1.2 var(--fonte-texto);
+  color: var(--cinza); text-align: right; vertical-align: bottom; }
+.tabela td { padding: 7px 10px; border-bottom: 1px solid #232323; text-align: right; }
+.tabela th:first-child, .tabela td:first-child { text-align: left; }
+.tabela tr.ativa td { background: rgba(255, 166, 33, 0.1); color: var(--branco); font-weight: 700; }
+.tabela-fonte { margin: 0; font-size: 16px; color: var(--cinza); }
+
+/* ---------------------------------------------------------------- slide 12: os experimentos */
+.experimentos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 50px; align-items: start; }
+.exp { display: grid; gap: 10px; margin: 0; }
+.exp h3 { margin: 0; }
+.exp h3 sub { line-height: 0; }            /* o σd não aumenta a linha: os três gráficos ficam alinhados */
+.exp .leia { min-height: 81px; margin: 0; font-size: 20px; color: var(--cinza); }
+.exp-grafico { position: relative; }
+.exp .legenda { align-items: center; margin: 0; gap: 6px 20px; font-size: 18px; }
+.exp .legenda .botoes { gap: 8px; }
+.exp .legenda .botoes button { min-height: 40px; padding: 4px 12px; font-size: 17px; }
+.exp figcaption { font-size: 16px; color: var(--cinza); }
+.legenda .g-cv { fill: var(--medicao); stroke: var(--medicao); }
+.legenda .g-ca { fill: var(--estimativa); stroke: var(--estimativa); }
+.legenda .g-forma { fill: var(--cinza); stroke: none; }
+/* a dica dos gráficos fica por cima do slide, ao lado do ponto */
+.bf-grafico .dica, .exp-grafico .dica { top: 0; }
 
 /* ---------------------------------------------------------------- slide 13: conclusão */
 .conclusao { display: grid; grid-template-columns: repeat(3, 1fr); gap: 56px; }

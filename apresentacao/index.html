@@ -514,17 +514,117 @@
 </section>
 
 <!-- ======================================================================== 11. bruta × filtrada -->
-<section data-secao="resultados">
+<section class="demo" data-secao="resultados">
   <div class="titulo"><h2>Bruta <span class="ambar">× filtrada</span></h2></div>
-  <div class="em-construcao"><b>Fase 8.</b> A jogada do V04 tocando e o gráfico da altura da bola se desenhando quadro a quadro, com o erro acumulado e os números da Tabela 2.</div>
-  <aside class="notes"><p><b>0:50.</b></p></aside>
+  <div class="corpo bruta-filtrada" id="res-jogada">
+    <div>
+      <div class="player" data-trecho="v04_jogada" data-controles data-velocidade="0.5"></div>
+      <ul class="legenda">
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-medicao" r="9"/></svg>medição</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-predicao" d="M-8 0H8M0-8V8"/></svg>predição</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><ellipse class="g-busca" rx="11" ry="7"/></svg>região de busca</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-trilha" d="M-12 6Q-4-10 4 0"/><circle class="g-estimativa" cx="5" cy="1" r="5"/></svg>estimativa e trilha</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-descartado" r="6"/></svg>candidato descartado</li>
+      </ul>
+      <div class="campo bf-contagem">
+        <span class="campo-rotulo bf-ate"></span>
+        <div class="resumo bf-conta"></div>
+      </div>
+    </div>
+    <div class="bf-lado">
+      <div class="bf-modelo campo-rotulo">
+        <span>Filtrada com o modelo</span>
+        <span class="botoes" role="group" aria-label="Modelo da trajetória filtrada">
+          <button data-modelo="cv">CV 800</button><button data-modelo="ca">CA 6000</button>
+        </span>
+      </div>
+      <figure class="bf-grafico">
+        <figcaption class="chave">
+          <span><i class="ponto" style="--cor: var(--branco)"></i>anotação</span>
+          <span><i style="--cor: var(--medicao)"></i>bruta: o maior candidato</span>
+          <span><i style="--cor: var(--estimativa)"></i>filtrada</span>
+          <span><i class="faixa"></i>trilha no escuro</span>
+        </figcaption>
+        <div class="dica" role="status" hidden></div>
+      </figure>
+      <table class="tabela tabela-2"></table>
+      <p class="tabela-fonte">Tabela 2 do relatório: tremor no V03, atraso nos 9 voos do V02 e o V04 inteiro (345 quadros
+        com a bola visível). Perto da bola: até 10 px da anotação, ~1 diâmetro.</p>
+    </div>
+  </div>
+  <aside class="notes">
+    <p><b>0:50.</b> A mesma jogada, com a pergunta do experimento (i): a trajetória bruta (em cada quadro, o maior
+    candidato do detector, sem filtro) ou a filtrada? O gráfico é a altura da bola e se desenha junto com o vídeo, para a
+    frente e para trás; um clique nele leva o vídeo àquele quadro.</p>
+    <p>1. Tocar a 0,5×. Pontos brancos: a anotação; linha azul: a bruta; âmbar: a filtrada com o CA 6000; faixa cinza:
+    a trilha no escuro. As contagens embaixo do vídeo vão somando nos quadros anotados.</p>
+    <p>2. Na rebatida do começo e depois dos quiques, a faixa cinza aparece com a linha azul ainda na bola: a predição
+    segue a direção antiga, e a região de busca recusa a bola que o detector está vendo. São os perdidos pela filtrada
+    (12 nesta jogada, contra 3 recuperados). Trocar para o CV 800: 16 perdidos, porque ele também atrasa nos voos.</p>
+    <p>3. A Tabela 2: o filtro corta 73% do tremor (0,108 para 0,029 px), e o CA quase não atrasa nos voos (0,3 quadro,
+    contra 3,8 do CV). Mas, contra a anotação, a bruta ganha: perto da bola em 97% dos quadros, contra 81%. O detector
+    já é preciso (treme 1/90 do diâmetro da bola); o filtro ganha onde ele não tem resposta: bola invisível, vários
+    candidatos e oclusões, o próximo slide.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 12. experimentos -->
-<section data-secao="resultados">
+<section class="demo" data-secao="resultados">
   <div class="titulo"><h2>O que os experimentos <span class="ambar">mostram</span></h2></div>
-  <div class="em-construcao"><b>Fase 8.</b> Três painéis em sequência: σ<sub>d</sub> (tremor × atraso), oclusões de 4 a 45 quadros e erro da predição a k quadros.</div>
-  <aside class="notes"><p><b>1:00.</b></p></aside>
+  <div class="corpo experimentos" id="res-experimentos">
+    <figure class="exp fragment" data-exp="sigma">
+      <h3>σ<sub>d</sub>: tremor × atraso</h3>
+      <p class="leia">No CV, cortar o tremor custa atraso: o elefante treme menos e perde a bola no ar. O CA quase não
+        atrasa em nenhum nível.</p>
+      <div class="exp-grafico"><div class="dica" role="status" hidden></div></div>
+      <ul class="legenda">
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-cv" d="M-12 0H12"/><circle class="g-cv" r="5.5"/></svg>CV · σ<sub>d</sub> em px/s²</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-ca" d="M-12 0H12"/><circle class="g-ca" r="5.5"/></svg>CA · σ<sub>d</sub> em px/s³</li>
+      </ul>
+      <figcaption>Tabela 3. * O CV 100 perde a bola no começo de cada voo e só mede trilhas recém-criadas; a teoria
+        dá 11,5 quadros.</figcaption>
+    </figure>
+    <figure class="exp fragment" data-exp="oclusoes">
+      <h3>Oclusões de 4 a 45 quadros</h3>
+      <p class="leia">Abaixo da linha, a bola volta dentro da busca, e a mesma trilha a reencontra. Rolando, o CV aguenta
+        45 quadros; no ápice do voo, só o CA; no quique, nenhum.</p>
+      <div class="exp-grafico"><div class="dica" role="status" hidden></div></div>
+      <ul class="legenda">
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-cv" r="6"/></svg>CV 800</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-ca" r="6"/></svg>CA 6000</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-forma" r="6"/></svg>rolando</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-forma" d="M0-8L7.5 5H-7.5Z"/></svg>voo</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-forma" d="M0-8L7 0L0 8L-7 0Z"/></svg>quique</li>
+      </ul>
+      <figcaption>Tabela 4: o anteparo virtual no V03 e no V02. O caso de 45 quadros roda com max-dark 60.</figcaption>
+    </figure>
+    <figure class="exp fragment" data-exp="escuro">
+      <h3>Quanto tempo no escuro?</h3>
+      <p class="leia">Depois de k quadros sem medição, a bola ainda está dentro da região de busca? No voo, o CV a perde
+        em 3 quadros; o CA, não.</p>
+      <div class="exp-grafico"><div class="dica" role="status" hidden></div></div>
+      <ul class="legenda">
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-cv" d="M-12 0H12"/></svg>CV 800</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-ca" d="M-12 0H12"/></svg>CA 6000</li>
+        <li class="botoes" role="group" aria-label="Cena">
+          <button data-cena="voo">Voo · V02</button><button data-cena="rolando">Rolando · V03</button><button data-cena="jogo">Jogo · V04</button>
+        </li>
+      </ul>
+      <figcaption>Predição pura a partir de cada quadro medido (erro_k.csv), nos k com ao menos 10 casos.</figcaption>
+    </figure>
+  </div>
+  <aside class="notes">
+    <p><b>1:00.</b> Três painéis, um por vez (seta para a direita). Passar o mouse dá os números de cada ponto.</p>
+    <p>1. σ<sub>d</sub> (Tabela 3). No CV, o elefante (100) treme menos, mas perde a bola em todo voo; o
+    peixinho-dourado (5000) quase não atrasa, mas a busca dele passa de 100 px em 10 quadros no escuro, e ele retomou a
+    trilha em objetos errados. O CA 6000 deixa passar o mesmo tremor que o CV 800, sem o atraso.</p>
+    <p>2. Oclusões (Tabela 4): a distância da predição até a bola quando ela reaparece, dividida pelo raio da região
+    de busca. Abaixo de 1, a mesma trilha a reencontra. Rolando, o CV aguenta até 45 quadros (com max-dark 60). No ápice
+    do voo, o CV sai da busca já com 8 quadros, e o CA segura até 16. No quique, nenhum dos dois prevê o impulso.</p>
+    <p>3. Quanto tempo no escuro: a porcentagem das vezes em que a bola ainda está dentro da busca depois de k quadros
+    sem medição. No voo, o CV cai para 19% em 3 quadros; o CA fica em 100%. Rolando: os dois aguentam 30 quadros. Na
+    jogada (V04), as rebatidas derrubam os dois: com 10 quadros, 14% no CV e 53% no CA.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 13. conclusão -->
