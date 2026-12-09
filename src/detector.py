@@ -6,8 +6,9 @@ A bola é LARANJA, então a separação é feita pela cor, no espaço HSV
     1. segmentação HSV com a faixa medida no clipe V01:
        bola H 16-20, S ~200-255 | pele H 9-15 | presilha da rede H 5-7 |
        parede bege H 15, S ~120 (fica de fora com S >= 150)
-    2. remoção do laranja FIXO da cena, aprendido nos quadros vazios do início
-       de cada clipe (presilha da rede, enfeites)
+    2. remoção do laranja FIXO da cena, aprendido nos quadros do início de cada
+       clipe (um objeto parado com a cor da bola; nos nossos clipes, só pegou a
+       própria bola parada antes do lance, e no V04 saiu vazio)
     3. fechamento (junta a bola borrada) e abertura (tira pontinhos)
     4. componentes conectados filtrados por área e alongamento -> centroide
 
@@ -53,20 +54,27 @@ class ColorBallDetector:
         return cv2.inRange(cv2.cvtColor(frame, cv2.COLOR_BGR2HSV), self.lo, self.hi)
 
     def learn_static(self, frames):
-        """Laranja presente na mediana dos quadros vazios = objeto parado (presilha
-        da rede, enfeite). Essa região fica fora da busca."""
+        """Laranja presente na mediana dos primeiros quadros = objeto parado com a
+        cor da bola. Essa região fica fora da busca."""
         med = np.median(np.stack(frames), axis=0).astype(np.uint8)
         self.static = cv2.dilate(self.segment(med), self.k_dil)
 
-    def detect(self, frame):
-        """Retorna (lista de Detection, máscara binária usada)."""
+    def color_mask(self, frame):
+        """Passos 1 e 2: a máscara HSV, só dentro da região de busca e sem o laranja fixo."""
         m = self.segment(frame)
         if self.mask is not None:
             m = cv2.bitwise_and(m, self.mask)
         if self.static is not None:
             m[self.static > 0] = 0
+        return m
+
+    def clean(self, m):
+        """Passo 3: fechamento (junta a bola borrada) e abertura (tira pontinhos)."""
         m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, self.k_morph)
-        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, self.k_morph)
+        return cv2.morphologyEx(m, cv2.MORPH_OPEN, self.k_morph)
+
+    def components(self, m):
+        """Passo 4: componentes conectados filtrados por área e alongamento -> candidatos."""
         n, _, stats, cents = cv2.connectedComponentsWithStats(m, connectivity=8)
         dets = []
         for i in range(1, n):
@@ -76,4 +84,9 @@ class ColorBallDetector:
             if max(w, h) / max(1, min(w, h)) > self.max_elong:
                 continue
             dets.append(Detection(float(cents[i][0]), float(cents[i][1]), float(area), int(w), int(h)))
-        return dets, m
+        return dets
+
+    def detect(self, frame):
+        """Retorna (lista de Detection, máscara binária usada)."""
+        m = self.clean(self.color_mask(frame))
+        return self.components(m), m

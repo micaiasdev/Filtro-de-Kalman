@@ -33,10 +33,11 @@ python -m venv .venv
 | `tests/test_mesa.py` | Confere a escala dos cliques e o JSON do `mesa.py` (sem GUI) |
 | `src/medir_ruido.py` | Mede o ruído do detector (bola parada no V01, rolando no V03) para escolher o Σm |
 | `src/crescimento_busca.py` | Calcula o crescimento da região de busca no escuro (justifica o `--max-dark`) |
-| `src/experimentos.py` | Experimentos da Fase 2 (`oclusao`: anteparo virtual no V03 e V02 e falhas naturais do V04; `anotacao`: conferência da referência manual e rastreador × anotação; `sigma_d`: três níveis de Σd nos modelos CV e CA, elefante × peixinho-dourado; `trajetoria`: trajetória bruta do detector × filtrada, com variância, erro contra a anotação, quadros recuperados e atraso; `predicao`: erro da predição a k quadros, CV × CA, e a região de busca depois de k quadros no escuro); saída em `output/experimentos/` |
+| `src/experimentos.py` | Experimentos da Fase 2 (`oclusao`: anteparo virtual no V03 e V02 e falhas naturais do V04; `anotacao`: conferência da referência manual e rastreador × anotação; `sigma_d`: três níveis de Σd nos modelos CV e CA, elefante × peixinho-dourado; `trajetoria`: trajetória bruta do detector × filtrada, com variância, erro contra a anotação, quadros recuperados e atraso; `predicao`: erro da predição a k quadros, CV × CA, e a região de busca depois de k quadros no escuro; `deteccao`: passos intermediários do detector (Figura 2), cor de cada objeto, sensibilidade da faixa HSV e laranja fixo de cada clipe); saída em `output/experimentos/` |
 | `anotacoes/` | Referência manual feita com o `annotate.py`: V03 (q180–330), V02 take2 e 2 jogadas do V04 take2, com os quiques e a rede |
 | `relatorio/fundamentacao.md` | Rascunho da Fundamentação Teórica: modelo, escolha de Σm e de max-dark, validação |
 | `relatorio/resultados.md` | Rascunho dos Resultados e Discussão (figuras em `relatorio/figuras/`) |
+| `relatorio/relatorio.html` | Relatório em PDF (4 a 6 páginas), em HTML; `python relatorio/gerar_pdf.py` imprime `output/relatorio/relatorio.pdf` com o Chrome ou o Edge |
 | `Roteiro_Gravacao.md` | Como os clipes foram (e devem ser) gravados |
 | `Plano_de_Trabalho.md` | Fases do trabalho e divisão da dupla |
 

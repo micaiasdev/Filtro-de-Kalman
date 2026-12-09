@@ -30,7 +30,7 @@ Legenda: ✅ pronto · ⚠️ falta ajustar ou escrever · ❌ falta fazer
 |---|---|---|---|---|
 | R1 | Dupla, divisão de tarefas no relatório, os dois explicam qualquer parte | Este plano + "aula cruzada" (seção 6) | ⚠️ | Ambos |
 | R2 | Captura própria (vídeos públicos só como complemento) | V01–V04 são da dupla. A OSAI é só teste complementar | ✅ | — |
-| R3 | Detector com técnica da disciplina | HSV + abertura/fechamento + centroide (`src/detector.py`) | ✅ código (B) · ⚠️ justificar a faixa HSV (Fase 3, A2) | A |
+| R3 | Detector com técnica da disciplina | HSV + abertura/fechamento + centroide (`src/detector.py`) | ✅ código (B) · ✅ faixa HSV justificada (A2: Tabela 1 e Figura 2 do relatório) | A |
 | R4 | Kalman da dupla: x, D, M, Σd e Σm explícitos e justificados, estado `[px, py, vx, vy]`, validado contra `cv2.KalmanFilter` | `src/kalman.py` + `tests/test_kalman.py` (coincide até 1e-10) | ✅ código · ✅ justificativa escrita em `relatorio/fundamentacao.md` | A |
 | R5 | Falha de detecção: só predição por N quadros no máximo, depois retoma; região de busca vinda da covariância prevista | `BallTracker` em `src/tracker.py`, com gating χ² 99% e troca por bola nova durante o escuro | ✅ `--max-dark 20` (0,33 s) com o CA 6000, o padrão, e 30 (0,5 s) com o CV 800, justificados em `relatorio/fundamentacao.md` §9 | A |
 | R6 | Vídeo: medição azul, predição vermelha, estimativa laranja, trajetória, aviso de "no escuro" | `track.py` desenha tudo | ✅ · ✅ contorno preto no ponto laranja, para ele não sumir sobre a bola | B |
@@ -111,8 +111,8 @@ Aula cruzada (seção 6). Desde 2026-12-07, a conclusão e a divisão de tarefas
 |---|---|
 | **Anteparo virtual** no `track.py` (`--anteparo x0,y0,x1,y1`): retângulo cinza pintado antes do detector, testado na passagem do V03 ✅ (na main desde 2026-12-03; usado no experimento (iii) no V03 e no V02 e conferido por `tests/test_anteparo.py`) | B |
 | Mover `BallTracker` para `src/tracker.py`, para os dois não editarem o mesmo arquivo ✅ | A |
-| Registrar a faixa HSV (tabela bola × pele × presilha × parede) e salvar imagens intermediárias: quadro, máscara, máscara após a morfologia → desde 2026-12-07, tarefa A2 da Fase 3, com os quadros escolhidos por B (B4) | A |
-| Justificar "todos os componentes + gating" em vez de "maior componente", mostrando no V04 que o maior seria braço ou raquete. O experimento (i) já dá o número: no V04 take2 inteiro, o maior componente não era o candidato medido em 0,8% dos quadros; no q11239, conferido na imagem, era o cabo da raquete → desde 2026-12-07, tarefa A2 da Fase 3 | A |
+| Registrar a faixa HSV (tabela bola × pele × presilha × parede) e salvar imagens intermediárias: quadro, máscara, máscara após a morfologia → desde 2026-12-07, tarefa A2 da Fase 3, com os quadros escolhidos por B (B4) ✅ | A |
+| Justificar "todos os componentes + gating" em vez de "maior componente", mostrando no V04 que o maior seria braço ou raquete. O experimento (i) já dá o número: no V04 take2 inteiro, o maior componente não era o candidato medido em 0,8% dos quadros; no q11239, conferido na imagem, era o cabo da raquete → desde 2026-12-07, tarefa A2 da Fase 3 ✅ | A |
 | Visualização: contorno preto no ponto laranja da estimativa ✅ | B |
 | Medir o fps com `--width 640` e anotar a máquina → tarefa B1 da Fase 3 | B |
 | Escrever a justificativa de x, D(dt), M, Σd = G·σ²·Gᵀ e Σm = σm²·I, e citar o teste contra o OpenCV ✅ (`relatorio/fundamentacao.md`) | A |
@@ -145,7 +145,7 @@ Divisão revista em 2026-12-07: a Pessoa B faz as tarefas manuais e manda o resu
 | B4 | Escolher os trechos: uma jogada do V04 para o vídeo, de preferência com a bola passando atrás da mão ou do corpo, e 1 ou 2 quadros com a bola e um distrator (pele, presilha) à vista, para as imagens intermediárias. Mandar o início e o fim da jogada e os números dos quadros ✅ (`anotacoes/trechos_entrega.csv`) | B | — |
 | B5 | Revisar o PDF e o vídeo | B | A3, A4 |
 | A1 | Erro da predição a k quadros, que o relatório da Opção 01 pede. ✅ feito: `python src/experimentos.py predicao`, seção "Erro da predição a k quadros" do `relatorio/resultados.md` | A | — |
-| A2 | Imagens intermediárias (quadro → máscara HSV → máscara após a morfologia) e as justificativas da faixa HSV e de "todos os componentes + gating" (o experimento (i) já dá o número) | A | B4 |
+| A2 | Imagens intermediárias (quadro → máscara HSV → máscara após a morfologia) e as justificativas da faixa HSV e de "todos os componentes + gating" (o experimento (i) já dá o número). ✅ feito: `python src/experimentos.py deteccao` (Figura 2, cor de cada objeto, sensibilidade da faixa, com e sem morfologia, e laranja fixo de cada clipe); no relatório, Tabela 1, Figura 2 e seção 4.1 | A | B4 |
 | A3 | Relatório em PDF, 4 a 6 páginas: Introdução, Fundamentação, Metodologia (fluxograma captura → detecção → predição → gating → correção → visualização, implementação e condições de captura), Resultados e Discussão, Conclusão, divisão de tarefas e os nomes | A | A1, A2, B1, B2 |
 | A4 | Vídeo de 1 a 3 min: a jogada de B4 com as sobreposições, um trecho com o anteparo virtual (como no experimento (iii)) e legendas para as cores e o "no escuro" | A | B4 |
 | A5 | README final: link dos vídeos e fps | A | B1, B3 |

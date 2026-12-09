@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Rastreamento da bola de tênis de mesa com filtro de Kalman</title>
+<!--
+  Fonte do relatório em PDF. Para gerar o PDF:  python relatorio/gerar_pdf.py
+-->
+<style>
+  @page {
+    size: A4;
+    margin: 14mm 15mm 15mm 15mm;
+    @bottom-center { content: counter(page); font: 8pt Cambria, serif; color: #555; }
+  }
+  html { font: 10pt/1.3 Cambria, "Times New Roman", serif; color: #111; }
+  body { margin: 0; text-align: justify; hyphens: auto; }
+  header { text-align: center; margin-bottom: 6pt; }
+  .instituicao { font-size: 8.5pt; color: #444; margin: 0; }
+  h1 { font-size: 16pt; line-height: 1.15; margin: 5pt 0 2pt; }
+  .subtitulo { font-style: italic; margin: 0 0 4pt; }
+  .autores { font-size: 10.5pt; margin: 0; }
+  .repo { font-size: 8.5pt; margin: 1pt 0 0; }
+  .resumo { font-size: 9.3pt; margin: 6pt 8mm 2pt; }
+  h2 { font-size: 13pt; line-height: 1.15; margin: 9pt 0 3pt; break-after: avoid; }   /* 13 × 1,15 = a altura de antes (11,5 × 1,3) */
+  h3 { font-size: 10pt; margin: 6pt 0 2pt; break-after: avoid; }
+  p { margin: 0 0 4pt; }
+  ul { margin: 0 0 4pt; padding-left: 4.5mm; }
+  li { margin: 0 0 2pt; }
+  sup, sub { line-height: 0; }   /* não abre espaço extra na linha */
+  code { font-family: Consolas, monospace; font-size: 8.6pt; }
+  math { font-family: "Cambria Math", math; }
+  math[display="block"] { margin: 3pt 0 4pt; }
+  figure { margin: 6pt 0; break-inside: avoid; text-align: center; }
+  figure img { display: block; margin: 0 auto; }
+  figcaption { font-size: 8.5pt; line-height: 1.25; text-align: justify; margin-top: 3pt; }
+  /* recorta o topo de uma figura: margin-top em % é relativa à largura */
+  .recorte { overflow: hidden; margin: 0 auto; }
+  .recorte img { width: 100%; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.5pt; line-height: 1.2; margin: 3pt 0 1pt; break-inside: avoid; }
+  caption { caption-side: top; text-align: left; font-size: 8.5pt; margin-bottom: 2pt; }
+  th, td { padding: 1.4pt 4pt; text-align: center; }
+  th { font-weight: bold; border-bottom: 0.6pt solid #000; }
+  thead tr:first-child th { border-top: 1pt solid #000; }
+  tbody tr:last-child td { border-bottom: 1pt solid #000; }
+  th:first-child, td:first-child { text-align: left; white-space: nowrap; }
+  thead tr + tr th { border-top: 0; }
+  th.grupo { border-bottom: 0.4pt solid #000; }
+  .nota { font-size: 8pt; line-height: 1.2; text-align: left; margin: 0 0 6pt; }
+  .fluxo { display: flex; align-items: stretch; font-size: 8pt; line-height: 1.2; }
+  .etapa { flex: 1; border: 0.8pt solid #333; border-radius: 3pt; padding: 3pt 4pt; text-align: center; }
+  .etapa b { display: block; font-size: 8.5pt; margin-bottom: 1pt; }
+  .seta { align-self: center; padding: 0 2pt; font-size: 11pt; }
+  .laco { font-size: 8pt; margin-top: 2pt; }
+  .refs p { font-size: 8.8pt; text-align: left; margin-bottom: 2pt; padding-left: 5mm; text-indent: -5mm; }
+</style>
+</head>
+<body>
+
+<header>
+  <p class="instituicao">Universidade Federal do Piauí · Bacharelado em Ciência da Computação · Visão Computacional, 2026.2 · Prof. Kelson Aires</p>
+  <h1>Rastreamento da bola de tênis de mesa com filtro de Kalman</h1>
+  <p class="subtitulo">Atividade Final, Opção 01: objeto colorido com oclusões e predição de trajetória</p>
+  <p class="autores">Micaías Carvalho Vieira · Luis Felipe Ferreira de Castro</p>
+  <p class="repo">Código e README, com o link dos vídeos: <code>github.com/micaiasdev/Filtro-de-Kalman</code></p>
+</header>
+
+<p class="resumo"><b>Resumo.</b> Rastreamos a bola laranja de tênis de mesa em vídeos gravados pela dupla com
+um celular a 60 fps. Um detector por cor (HSV, morfologia e componentes conectados) mede a posição de cada
+candidato, e um filtro de Kalman implementado por nós, com os modelos de velocidade constante (CV) e de
+aceleração constante (CA), estima a trajetória, escolhe a bola entre os candidatos por uma região de busca
+derivada da covariância e segue a bola só com a predição quando a detecção falha. O filtro coincide com o
+<code>cv2.KalmanFilter</code>, com diferenças da ordem de 10<sup>−10</sup> (arredondamento). Nos experimentos, o CA eliminou o atraso de 3,8 quadros do CV
+nos voos sem deixar passar mais ruído; o CV, por sua vez, previu melhor a bola rolando escondida por 30 quadros.
+Quiques e rebatidas, que nenhum dos dois modelos prevê, são a principal causa de perda da bola no jogo.</p>
+
+<h2>1. Introdução</h2>
+<p>Este trabalho rastreia a bola de tênis de mesa (pingue-pongue) em vídeos gravados pela dupla e mantém a
+estimativa da posição quando a detecção falha. É a Opção 01 da atividade: um objeto de cor viva, com oclusões
+e predição de trajetória. A bola reúne as dificuldades que motivam o filtro de Kalman:</p>
+<ul>
+  <li>é pequena: com 40 mm, ocupa de 6 a 15 px na imagem de trabalho (960 × 540 px), conforme a distância até a câmera;</li>
+  <li>é rápida: no jogo, chega a milhares de px/s e fica borrada;</li>
+  <li>muda de velocidade de uma vez, nos quiques e nas rebatidas;</li>
+  <li>some atrás da mão, do corpo e da raquete, e divide a cena com objetos de cor parecida, como a pele dos
+    jogadores e o cabo de madeira das raquetes.</li>
+</ul>
+<p>Gravamos quatro cenas com o celular fixo, vendo a mesa na diagonal: <b>V01</b>, a bola parada em cinco
+posições, para medir o ruído do detector; <b>V02</b>, a bola quicando sozinha na mesa; <b>V03</b>, a bola rolando
+até a rede; e <b>V04</b>, pontos disputados (três takes, ~7 min). Nos V02, V03 e V04, a bola foi marcada à mão
+para servir de referência. O rastreador é também o primeiro passo de um objetivo maior da dupla, marcar o placar
+automaticamente a partir dos quiques e das rebatidas. Por isso, além dos experimentos mínimos, medimos o erro da
+predição a <i>k</i> quadros e discutimos até onde o filtro consegue prever a bola num jogo.</p>
+
+<h2>2. Fundamentação teórica</h2>
+<p>O filtro de Kalman [1, 3] combina um modelo de movimento com medições ruidosas e mantém, além da estimativa,
+a incerteza dela. Usamos a notação da disciplina [4]: 𝐱 é o estado, Σ a sua covariância, 𝐃 a matriz de
+transição, 𝐌 a matriz de medição, e Σ<sub>d</sub> e Σ<sub>m</sub> as covariâncias dos ruídos de processo e de
+medição.</p>
+
+<h3>2.1 Modelos dinâmicos</h3>
+<p>O estado mínimo é o de velocidade constante (CV), 𝐱 = [<i>p<sub>x</sub></i>, <i>p<sub>y</sub></i>,
+<i>v<sub>x</sub></i>, <i>v<sub>y</sub></i>]<sup>T</sup>, em px e px/s. Como extensão, o modelo de aceleração
+constante (CA) acrescenta <i>a<sub>x</sub></i> e <i>a<sub>y</sub></i>, em px/s². Só a posição é medida: a
+velocidade e a aceleração são deduzidas pelo filtro a partir da sequência de medições. Trabalhamos em pixels,
+porque a câmera vê a mesa na diagonal e a escala muda ao longo dela. Num intervalo <i>dt</i>, com 𝐈 a
+identidade 2 × 2:</p>
+<math display="block">
+  <msub><mi>𝐃</mi><mtext>CV</mtext></msub><mo>=</mo>
+  <mrow><mo>[</mo><mtable>
+    <mtr><mtd><mi>𝐈</mi></mtd><mtd><mi>d</mi><mi>t</mi><mi>𝐈</mi></mtd></mtr>
+    <mtr><mtd><mn>𝟎</mn></mtd><mtd><mi>𝐈</mi></mtd></mtr>
+  </mtable><mo>]</mo></mrow>
+  <mo>,</mo><mspace width="3em"></mspace>
+  <msub><mi>𝐃</mi><mtext>CA</mtext></msub><mo>=</mo>
+  <mrow><mo>[</mo><mtable>
+    <mtr><mtd><mi>𝐈</mi></mtd><mtd><mi>d</mi><mi>t</mi><mi>𝐈</mi></mtd><mtd><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>d</mi><msup><mi>t</mi><mn>2</mn></msup><mi>𝐈</mi></mtd></mtr>
+    <mtr><mtd><mn>𝟎</mn></mtd><mtd><mi>𝐈</mi></mtd><mtd><mi>d</mi><mi>t</mi><mi>𝐈</mi></mtd></mtr>
+    <mtr><mtd><mn>𝟎</mn></mtd><mtd><mn>𝟎</mn></mtd><mtd><mi>𝐈</mi></mtd></mtr>
+  </mtable><mo>]</mo></mrow>
+</math>
+<p>O <i>dt</i> é o tempo real entre quadros (os vídeos têm 59,96 a 59,97 fps), e 𝐃 é recalculada a cada passo,
+o que também serve para uma webcam que perde quadros. <b>Por que velocidade constante:</b> a 60 fps,
+<i>dt</i> ≈ 16,7 ms, e nesse intervalo a velocidade da bola quase não muda, exceto nos quiques e nas rebatidas.
+O CV é o modelo mais simples que prevê a próxima posição, e tudo o que ele não descreve (gravidade, atrito,
+quiques) é tratado como uma aceleração aleatória, que entra em Σ<sub>d</sub>. <b>Por que aceleração constante:</b>
+no ar, a bola tem uma aceleração quase constante, a gravidade (cerca de 2000 px/s² na imagem), que o CV só
+acompanha com atraso. O CA a coloca no estado; em troca, estima seis variáveis e, sem medição, extrapola o erro
+da aceleração estimada com <i>t</i>².</p>
+
+<h3>2.2 Modelo de observação</h3>
+<p>O detector mede a posição: 𝐳 = 𝐌𝐱 + ruído, com 𝐌 = [𝐈 𝟎] no CV e [𝐈 𝟎 𝟎] no CA, e
+Σ<sub>m</sub> = σ<sub>m</sub>²𝐈: o erro do centroide tem a mesma variância nos dois eixos, sem correlação entre
+eixos nem entre quadros. Usamos σ<sub>m</sub> = 2 px. Com a bola parada (V01) ou rolando (V03), o detector
+treme só 0,1 a 0,5 px; no jogo, a bola fica borrada e parcialmente coberta, e com 2 px o erro que o filtro
+CV declara bateu com o observado no V04 (razão de 1,0 a 1,1 entre E|𝐫|² e E tr Σ<sub>r</sub>, Seção 2.4).
+Contra a referência manual, um σ<sub>m</sub> maior faz a trilha medir a bola em mais quadros, mas com erro
+maior: de 1 a 8 px, a cobertura no V04 vai de 61% a 85%, e o p90 do erro, de 3,4 a 16 px. O valor 2 fica no meio
+dessa troca.</p>
+
+<h3>2.3 Ruído de processo</h3>
+<p>Σ<sub>d</sub> supõe que, em cada <i>dt</i>, age uma aceleração (CV) ou uma variação da aceleração, o
+<i>jerk</i> (CA), aleatória, constante no intervalo e independente em <i>x</i> e <i>y</i> [2]. O efeito dela
+no estado dá:</p>
+<math display="block">
+  <msub><mi mathvariant="normal">Σ</mi><mi mathvariant="normal">d</mi></msub><mo>=</mo><msubsup><mi>σ</mi><mi mathvariant="normal">d</mi><mn>2</mn></msubsup><mi>𝐆</mi><msup><mi>𝐆</mi><mi mathvariant="normal">T</mi></msup>
+  <mo>,</mo><mspace width="3em"></mspace>
+  <msub><mi>𝐆</mi><mtext>CV</mtext></msub><mo>=</mo>
+  <mrow><mo>[</mo><mtable>
+    <mtr><mtd><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>d</mi><msup><mi>t</mi><mn>2</mn></msup><mi>𝐈</mi></mtd></mtr>
+    <mtr><mtd><mi>d</mi><mi>t</mi><mi>𝐈</mi></mtd></mtr>
+  </mtable><mo>]</mo></mrow>
+  <mo>,</mo><mspace width="3em"></mspace>
+  <msub><mi>𝐆</mi><mtext>CA</mtext></msub><mo>=</mo>
+  <mrow><mo>[</mo><mtable>
+    <mtr><mtd><mfrac><mn>1</mn><mn>6</mn></mfrac><mi>d</mi><msup><mi>t</mi><mn>3</mn></msup><mi>𝐈</mi></mtd></mtr>
+    <mtr><mtd><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>d</mi><msup><mi>t</mi><mn>2</mn></msup><mi>𝐈</mi></mtd></mtr>
+    <mtr><mtd><mi>d</mi><mi>t</mi><mi>𝐈</mi></mtd></mtr>
+  </mtable><mo>]</mo></mrow>
+</math>
+<p>Assim, Σ<sub>d</sub> correlaciona posição e velocidade e escala com <i>dt</i>. O σ<sub>d</sub> está em
+px/s² no CV e em px/s³ no CA. O padrão, escolhido no experimento (ii), é o CA com σ<sub>d</sub> = 6000 px/s³:
+a cada quadro, a aceleração pode mudar ~100 px/s² (1σ), folga para a gravidade aparente variar com a
+profundidade, mas não para um quique, que inverte a velocidade num quadro. O CV usa σ<sub>d</sub> = 800 px/s²,
+que deixa passar para a estimativa o mesmo ruído.</p>
+
+<h3>2.4 Predição, correção e região de busca</h3>
+<p>A cada quadro, o filtro prediz; se há uma medição associada, corrige:</p>
+<math display="block">
+  <msup><mi>𝐱</mi><mo>−</mo></msup><mo>=</mo><mi>𝐃</mi><mi>𝐱</mi><mo>,</mo><mspace width="2em"></mspace>
+  <msup><mi mathvariant="normal">Σ</mi><mo>−</mo></msup><mo>=</mo><mi>𝐃</mi><mi mathvariant="normal">Σ</mi><msup><mi>𝐃</mi><mi mathvariant="normal">T</mi></msup><mo>+</mo><msub><mi mathvariant="normal">Σ</mi><mi mathvariant="normal">d</mi></msub>
+</math>
+<math display="block">
+  <mi>𝐊</mi><mo>=</mo><msup><mi mathvariant="normal">Σ</mi><mo>−</mo></msup><msup><mi>𝐌</mi><mi mathvariant="normal">T</mi></msup><msup><mrow><mo stretchy="false">(</mo><mi>𝐌</mi><msup><mi mathvariant="normal">Σ</mi><mo>−</mo></msup><msup><mi>𝐌</mi><mi mathvariant="normal">T</mi></msup><mo>+</mo><msub><mi mathvariant="normal">Σ</mi><mi mathvariant="normal">m</mi></msub><mo stretchy="false">)</mo></mrow><mrow><mo>−</mo><mn>1</mn></mrow></msup>
+  <mo>,</mo><mspace width="2em"></mspace>
+  <mi>𝐱</mi><mo>=</mo><msup><mi>𝐱</mi><mo>−</mo></msup><mo>+</mo><mi>𝐊</mi><mo stretchy="false">(</mo><mi>𝐳</mi><mo>−</mo><mi>𝐌</mi><msup><mi>𝐱</mi><mo>−</mo></msup><mo stretchy="false">)</mo>
+  <mo>,</mo><mspace width="2em"></mspace>
+  <mi mathvariant="normal">Σ</mi><mo>=</mo><mo stretchy="false">(</mo><mi>𝐈</mi><mo>−</mo><mi>𝐊</mi><mi>𝐌</mi><mo stretchy="false">)</mo><msup><mi mathvariant="normal">Σ</mi><mo>−</mo></msup>
+</math>
+<p>O ganho 𝐊 pondera as duas incertezas. Com Σ<sub>d</sub> pequeno, Σ<sup>−</sup> e 𝐊 ficam pequenos e o filtro
+confia no modelo: é o <i>elefante</i>, liso, mas atrasado quando a bola muda de movimento. Com Σ<sub>d</sub>
+grande, o filtro quase copia a medição: é o <i>peixinho-dourado</i>, rápido, mas ruidoso. A trilha começa na
+primeira medição, com velocidade zero (±300 px/s) e, no CA, aceleração zero (±1000 px/s²).</p>
+<p>O detector devolve todos os candidatos laranja. Para cada um, calculamos a inovação e a distância de
+Mahalanobis:</p>
+<math display="block">
+  <mi>𝐫</mi><mo>=</mo><mi>𝐳</mi><mo>−</mo><mi>𝐌</mi><msup><mi>𝐱</mi><mo>−</mo></msup><mo>,</mo><mspace width="2em"></mspace>
+  <msub><mi mathvariant="normal">Σ</mi><mi mathvariant="normal">r</mi></msub><mo>=</mo><mi>𝐌</mi><msup><mi mathvariant="normal">Σ</mi><mo>−</mo></msup><msup><mi>𝐌</mi><mi mathvariant="normal">T</mi></msup><mo>+</mo><msub><mi mathvariant="normal">Σ</mi><mi mathvariant="normal">m</mi></msub><mo>,</mo><mspace width="2em"></mspace>
+  <msup><mi>d</mi><mn>2</mn></msup><mo>=</mo><msup><mi>𝐫</mi><mi mathvariant="normal">T</mi></msup><msubsup><mi mathvariant="normal">Σ</mi><mi mathvariant="normal">r</mi><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mi>𝐫</mi><mo>≤</mo><mn>9,21</mn>
+</math>
+<p>Se o modelo vale, <i>d</i>² segue uma χ² com 2 graus de liberdade; aceitamos <i>d</i>² ≤ 9,21 (99%) e, entre
+os aceitos, o de menor <i>d</i>². A elipse <i>d</i>² = 9,21 é a região de busca desenhada no vídeo. Sem
+candidato aceito, o filtro só prediz (“no escuro”): Σ<sup>−</sup> cresce a cada quadro, e a região de busca
+junto. Depois de <i>max-dark</i> quadros, a trilha é descartada: 20 no CA (0,33 s) e 30 no CV (0,5 s), o tempo
+em que a região de busca chega a ~80 px (8 diâmetros da bola); além disso, o que cai nela é mais provavelmente
+outro objeto. Uma trilha só é confirmada depois de 3 associações seguidas com velocidade ≥ 60 px/s (o laranja
+parado não se move) e, enquanto a trilha está no escuro, uma trilha nova confirmada a substitui.</p>
+<p><b>Validação.</b> O <code>tests/test_kalman.py</code> roda o nosso filtro e o <code>cv2.KalmanFilter</code> lado
+a lado, com as mesmas 𝐃 e Σ<sub>d</sub>, num voo sintético com ruído de 4 px, <i>dt</i> variável e 20 passos sem
+medição. A maior diferença no estado é de 2 × 10<sup>−11</sup> no CV e de 5,5 × 10<sup>−10</sup> no CA: erro de
+arredondamento.</p>
+
+<h2>3. Metodologia</h2>
+<figure>
+  <div class="fluxo">
+    <div class="etapa"><b>Captura</b>vídeo do celular, 1920 × 1080 a 60 fps, reduzido a 960 × 540</div>
+    <div class="seta">→</div>
+    <div class="etapa"><b>Detecção</b>HSV, fechamento e abertura, componentes conectados: todos os candidatos</div>
+    <div class="seta">→</div>
+    <div class="etapa"><b>Predição</b>𝐱<sup>−</sup> = 𝐃𝐱<br>Σ<sup>−</sup> = 𝐃Σ𝐃<sup>T</sup> + Σ<sub>d</sub></div>
+    <div class="seta">→</div>
+    <div class="etapa"><b>Gating</b><i>d</i>² ≤ 9,21 (χ², 99%); fica o candidato de menor <i>d</i>²</div>
+    <div class="seta">→</div>
+    <div class="etapa"><b>Correção</b>com candidato: 𝐊, 𝐱 e Σ; sem: só a predição (no escuro), até <i>max-dark</i></div>
+    <div class="seta">→</div>
+    <div class="etapa"><b>Visualização</b>medição, predição, estimativa, região de busca, trajetória, “no escuro”</div>
+  </div>
+  <div class="laco">↻ repete a cada quadro, com <i>dt</i> = 1/fps do vídeo</div>
+  <figcaption>Figura 1. Fluxograma do rastreador (<code>src/track.py</code>).</figcaption>
+</figure>
+<p><b>Captura.</b> Gravamos em 1º/12/2026, entre 11h15 e 11h28, com um iPhone 12 na lente ultra-angular
+(0,5×), num salão interno com uma janela lateral. A câmera ficou parada, a ~1,5 m de altura e ~40 cm da quina mais
+próxima da mesa, olhando a mesa na diagonal e um pouco para baixo, com a mesa inteira e os dois jogadores no
+quadro. Os vídeos têm 1920 × 1080 px a 59,96–59,97 fps e são reduzidos para 960 × 540 antes da detecção.</p>
+<p><b>Detecção</b> (<code>src/detector.py</code>). Cada quadro passa para HSV e é limiarizado em H de 16 a 24
+(32° a 48°, na escala de 0 a 180 do OpenCV), S ≥ 150 e V ≥ 140. O HSV separa a cor da intensidade: a sombra na
+metade de baixo da bola e o reflexo mudam V, mas pouco H, o que no RGB exigiria limiares combinados nos três
+canais. A faixa foi medida no V01 e conferida no V04 (Tabela 1): 96% dos pixels do miolo da bola caem nela. O
+H ≥ 16 tira o que é mais vermelho que a bola: a madeira escura do cabo, a presilha da rede e 88% da pele. O
+S ≥ 150 tira o que é pálido: a parede bege, que tem o matiz da bola, e quase todo o resto da pele. O V ≥ 140
+tira a madeira das banquetas na sombra. Afrouxar um limite em um passo (H ≥ 15, S ≥ 120 ou V ≥ 100) leva os
+quadros do V04 com candidato a mais de 5,6% para 31% a 48%; apertá-lo (H ≥ 17 ou S ≥ 180) os reduz a 1%, mas a
+bola some em mais 1 a 3% dos quadros anotados. Ficamos do lado da bola: o candidato a mais quase sempre cai fora
+da região de busca, e a bola perdida deixa a trilha no escuro. O laranja da mediana dos 30 primeiros quadros é
+tratado como objeto parado e apagado. O fechamento e a abertura, com um elemento elíptico 3 × 3, tapam os
+buracos do reflexo e removem pontos isolados e pontas finas. Cada componente conectado com área de 6 a 600 px²
+e alongamento até 3,5 (a bola borrada vira uma elipse) é um candidato, medido pelo centroide.</p>
+<table>
+  <caption>Tabela 1. Cor no V04 (HSV do OpenCV, H de 0 a 180): mediana (p5–p95) e fração dos pixels na faixa.
+  Bola: o miolo (até 2 px do centro) em 345 quadros anotados; madeira clara: os distratores da Figura 2; demais:
+  caixas dentro de cada objeto.</caption>
+  <thead><tr><th></th><th>Bola</th><th>Pele</th><th>Cabo (escuro)</th><th>Presilha da rede</th>
+    <th>Borracha da raquete</th><th>Parede bege</th><th>Madeira clara</th></tr></thead>
+  <tbody>
+    <tr><td>H</td><td>19 (16–22)</td><td>11 (7–22)</td><td>10 (9–11)</td><td>6 (5–6)</td><td>176 (171–176)</td><td>15 (15–17)</td><td>16 (16–16)</td></tr>
+    <tr><td>S</td><td>236 (164–255)</td><td>117 (96–159)</td><td>172 (163–204)</td><td>234 (121–244)</td><td>217 (182–233)</td><td>102 (67–114)</td><td>162 (155–174)</td></tr>
+    <tr><td>V</td><td>240 (206–255)</td><td>219 (99–232)</td><td>149 (130–160)</td><td>161 (143–192)</td><td>154 (125–158)</td><td>182 (160–223)</td><td>219 (164–246)</td></tr>
+    <tr><td>Na faixa</td><td>96%</td><td>0%</td><td>0%</td><td>0%</td><td>0%</td><td>0%</td><td>100%</td></tr>
+  </tbody>
+</table>
+<p><b>Todos os componentes, não só o maior.</b> O enunciado sugere o centroide do maior componente; o nosso
+detector devolve todos e deixa o gating escolher. No V04 take2 inteiro (11.610 quadros), o detector acha mais
+de um candidato em 5,6% dos quadros e, nos quadros em que a trilha mediu, o maior componente não era o candidato
+medido em 0,8%. No quadro 11239, conferido na imagem, o maior componente era o cabo da raquete (104 px² contra
+89 px² da bola), e a trilha mediu a bola.</p>
+<p><b>Implementação.</b> Python 3 com OpenCV 5.1 e NumPy 2.5: <code>src/kalman.py</code> (o filtro, sem o
+<code>cv2.KalmanFilter</code>), <code>src/tracker.py</code> (gating e ciclo de vida), <code>src/track.py</code>
+(laço principal e desenho) e <code>src/experimentos.py</code> (experimentos). O vídeo de saída sobrepõe a
+medição (círculo azul), a predição (cruz vermelha), a estimativa (ponto laranja), a região de busca (elipse
+vermelha), a trajetória e uma faixa “no escuro” quando não há medição. Num notebook comum (Ryzen 7 7735HS,
+16 GB de RAM, Windows 11), o rastreador processa 64,6 quadros por segundo a 640 × 360 px (59,5 gravando o vídeo
+de saída) e 55,5 a 854 × 480, acima dos 15 pedidos; a 640 px, a área mínima do detector, ajustada para 960,
+perde parte das bolas do fundo (82% detectadas, contra 98% a 854).</p>
+<p><b>Referência e oclusão proposital.</b> A bola foi marcada à mão (<code>src/annotate.py</code>) no V03 (151
+quadros, todos), no V02 (434, um a cada 2) e em 2 jogadas do V04 (370, um a cada 3), com os quiques e a rede. O
+clique difere do detector em ~1,2 px (1/8 do diâmetro da bola), e 27 quadros errados ou ambíguos ficaram fora das
+métricas. Para a oclusão, pintamos um <b>anteparo virtual</b> cinza sobre o quadro, antes do detector, com o
+tamanho ajustado para esconder de 4 a 45 quadros. Para o detector e o filtro, o efeito é o de um objeto na
+frente da bola, e a mesma passagem sem o anteparo serve de referência.</p>
+
+<h2>4. Resultados e discussão</h2>
+<h3>4.1 Passos intermediários do detector</h3>
+<figure>
+  <img src="figuras/deteccao_passos.png" style="width: 176mm" alt="Dois quadros do V04 e, para a bola e um
+  distrator, o recorte em cor, a máscara HSV e a máscara depois do fechamento e da abertura">
+  <figcaption>Figura 2. Passos do detector em dois quadros do V04: o quadro e, em volta da bola e de um
+  distrator, recortes de 32 × 32 px em cor, na máscara HSV e depois do fechamento e da abertura (azul: o que a
+  abertura apagou). Distratores: a borda do cabo da raquete do jogador da frente e a perna de uma banqueta.</figcaption>
+</figure>
+<p>Nos dois quadros, a máscara HSV inteira tem só dois componentes: a bola e a madeira clara iluminada, no canto
+de baixo da faixa (H = 16 e S de 155 a 174; Tabela 1). A abertura apara as pontas finas (1 px da bola, 6 e 8 px
+dos distratores), e o fechamento não muda nada aqui. No V04 inteiro, sem os dois passos, os quadros com
+candidato a mais iriam de 5,6% para 12%, com a bola detectada nos mesmos 96% dos quadros anotados. Os
+distratores viram candidatos, e o gating os descarta: no 11240, o cabo ficou a 703 px da bola medida.</p>
+
+<h3>4.2 Experimento (i): trajetória bruta × filtrada</h3>
+<p>A trajetória bruta é o centroide do maior componente em cada quadro, sem filtro; a filtrada é a estimativa
+do rastreador, medindo ou no escuro (Figura 3 e Tabela 2).</p>
+<table>
+  <caption>Tabela 2. Trajetória bruta × filtrada. Atraso: quadros de defasagem da velocidade estimada nos 9 voos
+  do V02. Perto da bola: até 10 px (~1 diâmetro) da anotação, nos 345 quadros do V04 com a bola visível.</caption>
+  <thead><tr><th>Trajetória</th><th>Tremor no V03, std(Δ²)/√6</th><th>Atraso nos voos (quadros)</th>
+    <th>V04: quadros perto da bola</th><th>V04: erro medindo (mediana)</th></tr></thead>
+  <tbody>
+    <tr><td>Bruta (detector)</td><td>0,108 px</td><td>0</td><td>97%</td><td>1,3 px</td></tr>
+    <tr><td>Filtrada, CV 800</td><td>0,028 px</td><td>3,8</td><td>77%</td><td>2,6 px</td></tr>
+    <tr><td>Filtrada, CA 6000</td><td>0,029 px</td><td>0,3</td><td>81%</td><td>1,8 px</td></tr>
+  </tbody>
+</table>
+<figure>
+  <div class="recorte" style="width: 132mm"><img src="figuras/trajetoria_xy.png" style="margin-top: -24.55%" alt=""></div>
+  <figcaption>Figura 3. Trajetória bruta (pontos cinza) e filtrada com o CA 6000 (linha laranja medindo; ×, no
+  escuro) nos voos do V02 (acima) e numa jogada do V04 (abaixo). Quadrados: trilha nova; linhas verticais:
+  quiques anotados. No V04, depois de cada rebatida, a predição segue reta enquanto a bola faz a curva.</figcaption>
+</figure>
+<p>Na bola rolando (V03), o filtro corta 73% a 74% do tremor de quadro a quadro e mantém a curva real da
+trajetória: o desvio em torno de uma reta quase não muda (0,39 contra 0,38 px). Mas o detector já treme ~1/90
+do diâmetro da bola, e alisar não é o problema deste rastreador. Nos voos do V02, o CV atrasa 3,8 quadros
+(−127 px/s), o que a teoria prevê para a gravidade medida ali (2072 px/s²); o CA, 0,3 quadro. Contra a
+anotação, a bruta ganha: medindo, o CA fica um pouco mais longe da bola que ela, e, depois de cada quique ou
+rebatida, a predição segue a direção antiga e a região de busca recusa a bola que o detector está vendo
+(60 quadros no V04, contra 5 recuperados em que o detector falhou). O filtro ganha onde o detector sozinho não tem
+resposta: com a bola invisível, a bruta marcou um ponto em 2 dos 12 quadros do V04, e a trilha, em nenhum; e,
+entre vários candidatos, a trilha escolheu a bola, e não o maior componente.</p>
+
+<h3>4.3 Experimento (ii): Σ<sub>d</sub>, elefante × peixinho-dourado, e CV × CA</h3>
+<p>Testamos três níveis de σ<sub>d</sub> em cada modelo, com σ<sub>m</sub> = 2 e <i>max-dark</i> 30. Os valores do
+CA foram casados com os do CV pelo ruído que deixam passar para a estimativa, para que, em cada nível, a
+diferença entre CV e CA seja só o modelo (Tabela 3).</p>
+<table>
+  <caption>Tabela 3. Três níveis de σ<sub>d</sub> (px/s² no CV, px/s³ no CA). Erro contra a anotação nos 150
+  quadros do V04 em que as seis configurações mediram a bola (medição crua: 1,2 / 2,3 px). Retomada suspeita: a
+  trilha volta a medir com um salto acima de 30 px depois de 4 ou mais quadros no escuro (V04 take2, ~3 min).</caption>
+  <thead><tr><th>Configuração</th><th>Tremor que passa (V03)</th><th>Atraso nos voos (quadros)</th><th>V04: mediu a bola</th>
+    <th>V04: erro, mediana / p90</th><th>Raio da busca após 10 quadros no escuro</th><th>Retomadas suspeitas</th></tr></thead>
+  <tbody>
+    <tr><td>CV 100 (teimoso)</td><td>14%</td><td>3,8*</td><td>68%</td><td>2,4 / 5,1 px</td><td>8 px</td><td>2</td></tr>
+    <tr><td>CV 800 (intermediário)</td><td>26%</td><td>3,8</td><td>73%</td><td>2,3 / 5,0 px</td><td>23 px</td><td>8</td></tr>
+    <tr><td>CV 5000 (nervoso)</td><td>53%</td><td>1,3</td><td>81%</td><td>1,4 / 2,5 px</td><td>105 px</td><td>33</td></tr>
+    <tr><td>CA 200 (teimoso)</td><td>13%</td><td>0,4</td><td>78%</td><td>1,7 / 3,4 px</td><td>8 px</td><td>14</td></tr>
+    <tr><td>CA 6000 (intermediário)</td><td>27%</td><td>0,3</td><td>79%</td><td>1,6 / 3,1 px</td><td>30 px</td><td>11</td></tr>
+    <tr><td>CA 80000 (nervoso)</td><td>51%</td><td>−0,1</td><td>81%</td><td>1,3 / 2,4 px</td><td>187 px</td><td>59</td></tr>
+  </tbody>
+</table>
+<p class="nota">* A teoria dá 11,5 quadros; o medido é menor porque o CV 100 perde a bola no começo de cada voo,
+e só entram trilhas recém-criadas, que ainda não acumularam o atraso.</p>
+<ul>
+  <li><b>O elefante (CV 100) treme menos, mas não segue a bola no ar:</b> em regime, a gravidade a colocaria a
+    45 px da predição, contra uma região de busca de 6,6 px (<i>d</i>² = 429). Ele perde a bola em todo voo e
+    mede só 68% da bola no V04.</li>
+  <li><b>O peixinho-dourado (CV 5000) quase não atrasa e mede 81% da bola,</b> mas a região de busca dele passa
+    de 100 px depois de 10 quadros no escuro, e no V04 take2 ele retomou a trilha em 15 objetos errados (cabo da
+    raquete, mão), conferidos na imagem.</li>
+  <li><b>O CA 6000 deixa passar o mesmo tremor que o CV 800, mas sem o atraso:</b> mede mais da bola (79% contra
+    73%), erra menos (p90 de 3,1 contra 5,0 px) e retomou 3 objetos errados (o CV 800, 1). O preço aparece no
+    escuro: o erro da aceleração estimada entra na posição com <i>t</i>², e a região de busca cresce mais rápido.
+    Por isso o <i>max-dark</i> do CA é 20, com o qual sobram 2 objetos errados; em troca, uma oclusão de 21 a 30
+    quadros passa a terminar com uma trilha nova, 2 a 3 quadros depois de a bola reaparecer.</li>
+  <li><b>Nenhuma configuração ficou mais perto da anotação do que a medição crua:</b> o que limita este
+    rastreador é o modelo, não o ruído. Escolhemos o CA com σ<sub>d</sub> = 6000 px/s³, σ<sub>m</sub> = 2 px e
+    <i>max-dark</i> 20, o padrão do <code>track.py</code>.</li>
+</ul>
+
+<h3>4.4 Experimento (iii): oclusões de diferentes durações</h3>
+<p>Escondemos a bola com o anteparo virtual em três situações: rolando (V03), em voo (V02, na subida e no ápice)
+e num quique. A Tabela 4 traz o erro da predição nos quadros escondidos, os quadros recuperados (predição a menos
+de 2 diâmetros da bola real) e, quando a bola reaparece, a distância até a predição comparada com o raio da
+região de busca.</p>
+<table>
+  <caption>Tabela 4. Oclusões com o anteparo virtual. Desfecho: a bola foi reencontrada pela mesma trilha ou por
+  uma trilha nova (com o CV 800, 2 quadros depois de reaparecer). O caso de 45 quadros foi rodado com
+  <i>max-dark</i> 60.</caption>
+  <thead>
+    <tr><th rowspan="2">Caso</th><th rowspan="2">Quadros escondidos</th><th class="grupo" colspan="4">CV 800</th>
+      <th class="grupo" colspan="2">CA 6000</th></tr>
+    <tr><th>Erro médio / máx.</th><th>Recuperados</th><th>Distância × raio ao reaparecer</th><th>Desfecho</th>
+      <th>Distância × raio</th><th>Desfecho</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Rolando (V03)</td><td>10</td><td>3,4 / 3,8 px</td><td>10/10</td><td>3,6 × 23 px</td><td>mesma</td><td>—</td><td>—</td></tr>
+    <tr><td></td><td>20</td><td>4,2 / 9,7 px</td><td>20/20</td><td>11 × 49 px</td><td>mesma</td><td>—</td><td>—</td></tr>
+    <tr><td></td><td>30</td><td>8,3 / 23 px</td><td>29/30</td><td>25 × 80 px</td><td>mesma</td><td>103 × 178 px</td><td>mesma</td></tr>
+    <tr><td></td><td>45</td><td>19 / 55 px</td><td>28/45</td><td>56 × 137 px</td><td>mesma</td><td>—</td><td>—</td></tr>
+    <tr><td>Voo, subida (V02)</td><td>4</td><td>3,3 / 6,7 px</td><td>4/4</td><td>9,9 × 14 px</td><td>mesma</td><td>7,6 × 25 px</td><td>mesma</td></tr>
+    <tr><td>Voo, ápice (V02)</td><td>8</td><td>18 / 35 px</td><td>4/8</td><td>42 × 19 px</td><td>nova</td><td>1,7 × 34 px</td><td>mesma</td></tr>
+    <tr><td></td><td>12</td><td>28 / 62 px</td><td>4/12</td><td>71 × 28 px</td><td>nova</td><td>17 × 71 px</td><td>mesma</td></tr>
+    <tr><td></td><td>16</td><td>39 / 95 px</td><td>5/16</td><td>105 × 39 px</td><td>nova</td><td>64 × 136 px</td><td>mesma</td></tr>
+    <tr><td>Quique (V02)</td><td>6</td><td>12 / 30 px</td><td>4/6</td><td>44 × 15 px</td><td>nova</td><td>75 × 19 px</td><td>nova</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><b>Rolando, o modelo vale, e quem limita é o <i>max-dark</i>.</b> O erro cresce devagar e fica bem dentro da
+    região de busca (25 px contra um raio de 80 px aos 30 quadros), e a mesma trilha reencontra a bola em todas as
+    oclusões até o <i>max-dark</i>. Aqui o CA erra mais que o CV (103 contra 25 px aos 30 quadros): extrapola
+    por <i>t</i>² a aceleração estimada, com o erro dela.</li>
+  <li><b>Em voo, quem limita é o modelo.</b> Com o CV, a trilha não reencontra a bola no ápice nem com 8 quadros
+    escondidos. O erro segue <i>e</i><sub>0</sub> + δ<i>v</i>·<i>t</i> − ½<i>a</i><i>t</i>², que prevê a distância
+    medida ao reaparecer com diferença de até 0,5 px: quase metade do erro aos 8 quadros vem do atraso de
+    velocidade que o CV já tinha antes da oclusão (δ<i>v</i> ≈ 115 px/s), e não só da gravidade. O CA, com a
+    gravidade no estado, reencontra a bola com a mesma trilha nos três casos do ápice (Figura 4).</li>
+  <li><b>O quique é um impulso:</b> a velocidade vertical inverte num quadro, e nenhum dos dois modelos o prevê.
+    A predição atravessa a mesa, e uma trilha nova assume a bola.</li>
+  <li><b>No jogo (V04, sem anteparo, com o CV 800), a falha típica não é a oclusão longa:</b> 71% dos 1131 trechos no escuro
+    duram 1 ou 2 quadros, e 81% terminam com uma trilha nova. Nas jogadas anotadas, em 87% dos quadros no escuro
+    com a bola visível o detector tinha a bola, mas fora da região de busca do CV 800: é a mudança brusca de
+    direção, no quique e na rebatida.</li>
+</ul>
+<figure>
+  <img src="figuras/sigma_d_oclusao.png" style="width: 140mm" alt="">
+  <figcaption>Figura 4. Erro da predição (linhas grossas) e raio da região de busca (linhas finas) durante a
+  oclusão, no ápice de um voo (V02, 12 quadros) e com a bola rolando (V03, 30 quadros). No voo, o erro do CV 800
+  passa o raio da busca em ~3 quadros, e o do CA 6000 não; rolando, o CV erra menos.</figcaption>
+</figure>
+
+<h3>4.5 Erro da predição a <i>k</i> quadros</h3>
+<p>Partindo de cada quadro em que a trilha mediu a bola, o filtro só prediz por <i>k</i> quadros, como no escuro,
+e a predição é comparada com a anotação do quadro <i>t</i> + <i>k</i>; CV e CA partem dos mesmos quadros
+(Figura 5).</p>
+<ul>
+  <li><b>No voo livre, o erro do CV segue a teoria:</b> |<i>e</i><sub>0</sub> + δ<i>v</i>·<i>t</i> − ½<i>g</i><i>t</i>²|
+    dá 21, 53 e 161 px a 5, 10 e 20 quadros, e o medido é 21, 51 e 164 px. O CA, que prevê a gravidade, erra 2,7
+    vezes menos a 10 quadros (19 contra 51 px).</li>
+  <li><b>A covariância do CA é honesta onde o modelo vale:</b> com a bola rolando e no voo livre, 100% das
+    anotações caem dentro da região de busca dele, em todos os <i>k</i>. A do CV é estreita demais no voo: 83% das
+    bolas dentro a 1 quadro, 7% a 5 e nenhuma a partir de 10.</li>
+  <li><b>Com um quique no caminho, o CA erra mais que o CV</b> (68 contra 24 px a 10 quadros): continua prevendo
+    a queda enquanto a bola sobe. Depois de um quique, ele leva ~8 quadros para reaprender a aceleração.</li>
+  <li><b>No jogo (V04), o CA prevê melhor até 15 quadros e pior a partir de 20</b> (348 contra 284 px a 30). A
+    predição só é útil num horizonte curto: com o CA, no voo livre, o erro fica abaixo de um diâmetro da bola até
+    ~7 quadros (0,12 s).</li>
+</ul>
+<figure>
+  <img src="figuras/predicao_erro_k.png" style="width: 116mm" alt="">
+  <figcaption>Figura 5. Erro mediano da predição a <i>k</i> quadros e raio mediano da região de busca, CV 800
+  (azul) e CA 6000 (laranja), em quatro cenários. No voo livre, a linha tracejada é a teoria do CV.</figcaption>
+</figure>
+
+<h3>4.6 Falhas e limitações</h3>
+<ul>
+  <li>Quiques e rebatidas são impulsos que os dois modelos ignoram: a bola sai da região de busca e uma trilha nova
+    a reencontra 2 a 3 quadros depois. É a principal perda da bola no jogo e o motivo de a filtrada ficar pior
+    que a bruta.</li>
+  <li>A região de busca larga custa objetos errados: mesmo no padrão, a trilha retomou 2 vezes em outro objeto
+    (o cabo da raquete e uma mão) em ~3 min de jogo.</li>
+  <li>A referência manual do V04 cobre só 2 jogadas (~18 s), e cada oclusão proposital é uma única passagem, sem
+    repetição: os números mostram o comportamento, mas não têm barra de erro.</li>
+  <li>Trabalhamos em pixels, sem 3D, e a escala muda ao longo da mesa. A faixa HSV é fixa, medida com a luz de
+    uma só manhã. O laranja parado dos 30 primeiros quadros só pegou a própria bola antes do lance (V01 a V03),
+    um ponto cego de 10 a 30 px em que a bola anotada encostou em 2 quadros; no V04, ficou vazio.</li>
+</ul>
+
+<h2>5. Conclusão</h2>
+<p><b>Funcionou:</b> o filtro implementado por nós coincide com o do OpenCV; o gating χ² escolheu a bola entre os
+candidatos (nas jogadas anotadas, todas as trilhas novas conferíveis nasceram na bola e, com os padrões, nenhuma
+trilha mediu outro objeto); o CA eliminou o atraso do CV nos voos com o mesmo ruído; a mesma trilha reencontrou a bola
+rolando depois de oclusões de até 30 quadros (com <i>max-dark</i> 30); e a região de busca do CA conteve a bola
+sempre que o modelo valia.
+<b>Não funcionou:</b> o filtro não prevê quiques nem rebatidas, que são justamente os eventos de um jogo. Neles,
+a bola sai da região de busca, a trajetória filtrada fica pior que a bruta, e a predição só ajuda até ~10
+quadros, entre um evento e outro. <b>Aprendizado:</b> com um detector preciso, o que limita o rastreador é o
+modelo de movimento, não o ruído. O mesmo par (Σ<sub>d</sub>, Σ<sub>m</sub>) controla a suavidade, o atraso e o
+tamanho da região de busca, e escolhê-lo é trocar uma coisa pela outra, entre o elefante e o peixinho-dourado.
+Só a referência marcada à mão permitiu separar as falhas do detector das do modelo. O próximo passo é detectar o
+quique (a velocidade vertical inverte sobre a mesa) e tratá-lo como um evento, em vez de deixar a trilha no
+escuro; é também o caminho para o placar.</p>
+
+<h2>Divisão de tarefas</h2>
+<p><b>Micaías Carvalho Vieira:</b> filtro de Kalman e validação com o OpenCV; rastreador (gating, ciclo de vida,
+<i>max-dark</i>); medição do σ<sub>m</sub>; experimentos (i), (ii) e (iii) e erro da predição a <i>k</i> quadros;
+relatório e vídeo. <b>Luis Felipe Ferreira de Castro:</b> detector HSV; laço principal e
+desenho do <code>track.py</code>; anteparo virtual; ferramenta de anotação e referência manual; captura dos vídeos;
+medição do fps; revisão do relatório e do vídeo.</p>
+
+<h2>Referências</h2>
+<div class="refs">
+  <p>[1] KALMAN, R. E. A new approach to linear filtering and prediction problems. <i>Journal of Basic
+    Engineering</i>, v. 82, n. 1, p. 35–45, 1960.</p>
+  <p>[2] BAR-SHALOM, Y.; LI, X. R.; KIRUBARAJAN, T. <i>Estimation with Applications to Tracking and
+    Navigation</i>. New York: Wiley, 2001.</p>
+  <p>[3] WELCH, G.; BISHOP, G. <i>An Introduction to the Kalman Filter</i>. TR 95-041. Chapel Hill: University of
+    North Carolina, 2006.</p>
+  <p>[4] AIRES, K. <i>Visão Computacional</i>: material de aula sobre o filtro de Kalman. Teresina: UFPI, 2026.</p>
+</div>
+
+</body>
+</html>
