@@ -3,3 +3,11 @@ output/
 __pycache__/
 *.pyc
 files
+
+# apresentação: vídeos gerados pelo src/apresentacao.py e arquivos do modelo do Canva
+apresentacao/videos/
+*.zip
+*.pptx
+
+# configuração local do Claude Code (servidor de prévia)
+.claude/

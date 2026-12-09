@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Filtro de Kalman no ping-pong</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.css">
+  <!-- o plugin de matemática também carrega este CSS, mas só depois; aqui ele já declara as fontes do KaTeX -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<!-- ======================================================================== 1. capa -->
+<section class="capa" data-secao="inicio">
+  <img class="capa-fundo" src="../relatorio/figuras/b4_quadro_q11240.png" alt="">
+  <div class="capa-texto">
+    <h1>Filtro de Kalman <span class="ambar">no ping-pong</span></h1>
+    <p class="subtitulo">Rastreamento de uma bola de ping-pong com um filtro de Kalman escrito pela dupla</p>
+    <div class="pilulas">
+      <span class="pilula">Micaías Carvalho Vieira · Luis Felipe Ferreira de Castro</span>
+      <span class="pilula clara">Visão Computacional · UFPI 2026.2</span>
+    </div>
+  </div>
+  <div class="capa-rodape"><span>github.com/micaiasdev/Filtro-de-Kalman</span><span>Dezembro de 2026</span></div>
+  <aside class="notes">0:20. Apresentar a dupla e o tema: rastrear a bola laranja com um filtro de Kalman nosso.</aside>
+</section>
+
+<!-- ======================================================================== 2. o problema -->
+<section data-secao="inicio">
+  <div class="titulo"><h2>O problema <span class="ambar">e a ideia</span></h2></div>
+  <div class="corpo colunas">
+    <div>
+      <p>O detector acha a bola laranja em cada quadro, mas a medição dele:</p>
+      <ul class="lista-simples">
+        <li>treme de 1 a 2 px de um quadro para o outro;</li>
+        <li>some quando a bola fica atrás do jogador ou borrada;</li>
+        <li>às vezes acha outra coisa laranja, como a madeira clara ou o cabo da raquete.</li>
+      </ul>
+      <p class="texto-sec">Elefante (confia no modelo) × peixinho-dourado (segue a medição): o Σ<sub>d</sub> decide.</p>
+    </div>
+    <ul class="lista-seta">
+      <li><b>Prever</b>o modelo diz onde a bola deve estar no próximo quadro</li>
+      <li><b>Corrigir</b>a medição puxa a estimativa, pesada pelas duas incertezas</li>
+      <li><b>Buscar</b>só vale o candidato dentro da região de busca; sem ele, segue a predição</li>
+    </ul>
+  </div>
+  <aside class="notes">0:30. O que o detector entrega e por que ele não basta. O filtro faz três coisas: prevê, corrige e busca.</aside>
+</section>
+
+<!-- ======================================================================== 3. gravações -->
+<section data-secao="metodologia">
+  <div class="titulo"><h2>Treinos 1: <span class="ambar">as gravações</span></h2></div>
+  <div class="em-construcao"><b>Fase 2.</b> iPhone 12 a 0,5×, 60 fps, câmera parada. Um cartão para cada vídeo: V01 calibração, V02 quiques, V03 rolando e V04 pontos, com miniatura e o que cada um testa.</div>
+  <aside class="notes">0:30.</aside>
+</section>
+
+<!-- ======================================================================== 4. calibrações -->
+<section data-secao="metodologia">
+  <div class="titulo"><h2>Treinos 2: <span class="ambar">as calibrações</span></h2></div>
+  <div class="em-construcao"><b>Fase 2.</b> σ<sub>m</sub> = 2 px, medido com a bola parada (V01) e rolando (V03). A faixa HSV, com a Figura 2 e a Tabela 1 resumida.</div>
+  <aside class="notes">0:40.</aside>
+</section>
+
+<!-- ======================================================================== 5. pipeline -->
+<section data-secao="metodologia">
+  <div class="titulo"><h2>Como o rastreador <span class="ambar">funciona</span></h2></div>
+  <div class="corpo">
+    <div class="cartoes">
+      <div class="cartao"><span class="selo">01</span><h3>Captura</h3><p>Vídeo do celular, 1920 × 1080 a 60 fps, reduzido para 960 × 540</p></div>
+      <div class="cartao"><span class="selo">02</span><h3>Detecção</h3><p>Faixa HSV, fechamento e abertura e componentes conectados: todos os candidatos</p></div>
+      <div class="cartao"><span class="selo">03</span><h3>Predição</h3><p>$\mathbf{x}^- = \mathbf{D}\mathbf{x}$, &nbsp; $\Sigma^- = \mathbf{D}\Sigma\mathbf{D}^\mathsf{T} + \Sigma_d$</p></div>
+      <div class="cartao"><span class="selo">04</span><h3>Gating</h3><p>$d^2 \le 9{,}21$ ($\chi^2$, 99%): fica o candidato de menor $d^2$</p></div>
+      <div class="cartao"><span class="selo">05</span><h3>Correção</h3><p>Com candidato: $\mathbf{K}$, $\mathbf{x}$ e $\Sigma$. Sem: só a predição, até o max-dark</p></div>
+      <div class="cartao"><span class="selo">06</span><h3>Visualização</h3><p>Medição azul, predição vermelha, estimativa laranja, região de busca e “no escuro”</p></div>
+    </div>
+    <p class="nota">Repete a cada quadro, com dt = 1/fps do vídeo.</p>
+  </div>
+  <aside class="notes">0:25. O laço de cada quadro, na ordem do track.py.</aside>
+</section>
+
+<!-- ======================================================================== 6. modelo -->
+<section data-secao="metodologia">
+  <div class="titulo"><h2>O modelo <span class="ambar">do movimento</span></h2></div>
+  <div class="em-construcao"><b>Fase 2.</b> Estado do CV e do CA, D(dt), M, Σ<sub>d</sub> = σ<sub>d</sub>²GGᵀ e Σ<sub>m</sub> = σ<sub>m</sub>²I. Por que o CA: a gravidade vira um a<sub>y</sub> quase constante.</div>
+  <aside class="notes">0:45.</aside>
+</section>
+
+<!-- ======================================================================== 7. prever, corrigir, buscar -->
+<section data-secao="metodologia">
+  <div class="titulo"><h2>Prever, corrigir <span class="ambar">e buscar</span></h2></div>
+  <div class="em-construcao"><b>Fase 2.</b> Ganho K, gating d² ≤ 9,21 (χ² 99%), max-dark e o ciclo de vida da trilha: procurando → tentativa → medida → no escuro → perdida ou nova trilha.</div>
+  <aside class="notes">0:45.</aside>
+</section>
+
+<!-- ======================================================================== 8. laboratório -->
+<section data-secao="demos">
+  <div class="titulo"><h2>Laboratório <span class="ambar">simulado</span></h2></div>
+  <div class="em-construcao"><b>Fase 7.</b> Bola simulada com a gravidade do V02 e um quique; ruído, falhas e o filtro ajustáveis; atalhos Elefante, Intermediário e Peixinho-dourado; gráficos do erro, do ganho K e da incerteza.</div>
+  <aside class="notes">1:15.</aside>
+</section>
+
+<!-- ======================================================================== 9. filtro ao vivo -->
+<section data-secao="demos">
+  <div class="titulo"><h2>Filtro ao vivo <span class="ambar">no vídeo</span></h2></div>
+  <div class="em-construcao"><b>Fase 5.</b> A jogada do V04 com medição, predição, estimativa, região de busca e trilha por cima; mudar o modelo, σ<sub>d</sub>, σ<sub>m</sub> ou max-dark refaz a trilha na hora.</div>
+  <aside class="notes">1:00.</aside>
+</section>
+
+<!-- ======================================================================== 10. anteparo -->
+<section data-secao="demos">
+  <div class="titulo"><h2>Anteparo <span class="ambar">arrastável</span></h2></div>
+  <div class="em-construcao"><b>Fase 6.</b> Um retângulo cinza sobre o V03 ou o V02 esconde a bola; a região de busca cresce, e o painel mostra o erro da predição e o desfecho.</div>
+  <aside class="notes">1:15.</aside>
+</section>
+
+<!-- ======================================================================== 11. bruta × filtrada -->
+<section data-secao="resultados">
+  <div class="titulo"><h2>Bruta <span class="ambar">× filtrada</span></h2></div>
+  <div class="em-construcao"><b>Fase 8.</b> A jogada do V04 tocando e o gráfico da altura da bola se desenhando quadro a quadro, com o erro acumulado e os números da Tabela 2.</div>
+  <aside class="notes">0:50.</aside>
+</section>
+
+<!-- ======================================================================== 12. experimentos -->
+<section data-secao="resultados">
+  <div class="titulo"><h2>O que os experimentos <span class="ambar">mostram</span></h2></div>
+  <div class="em-construcao"><b>Fase 8.</b> Três painéis em sequência: σ<sub>d</sub> (tremor × atraso), oclusões de 4 a 45 quadros e erro da predição a k quadros.</div>
+  <aside class="notes">1:00.</aside>
+</section>
+
+<!-- ======================================================================== 13. conclusão -->
+<section data-secao="conclusao">
+  <div class="titulo"><h2>Conclusão <span class="ambar">e próximos passos</span></h2></div>
+  <div class="em-construcao"><b>Fase 2.</b> O que funcionou, o que não funcionou e o aprendizado; 64,6 fps (o enunciado pede 15); próximo passo: o placar.</div>
+  <aside class="notes">0:30.</aside>
+</section>
+
+<!-- ======================================================================== 14. obrigado -->
+<section data-secao="conclusao">
+  <div class="titulo"><h2>Obrigado <span class="ambar">pela atenção</span></h2></div>
+  <div class="em-construcao"><b>Fase 2.</b> Perguntas e o link do repositório.</div>
+  <aside class="notes">0:05.</aside>
+</section>
+
+</div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
