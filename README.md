@@ -104,6 +104,9 @@ as figuras e os dados já estão no repositório; os trechos de vídeo não (sã
 
 Precisa de internet para o reveal.js, o KaTeX e o D3, que vêm de CDN. Teclas: setas para os slides,
 **S** abre a janela do apresentador (notas e cronômetro; permita a janela pop-up), **O** mostra todos os slides.
+Nos slides com vídeo: **espaço** ou **K** toca e pausa, **vírgula** e **ponto** andam 1 quadro, **J** e **L**
+andam 10, **H** volta ao início do trecho. O filtro desses slides é o `apresentacao/js/kalman.js` e
+`tracker.js`, a tradução do `src/kalman.py` e `src/tracker.py` conferida pelo `tests/test_apresentacao.py`.
 
 ## Cores do vídeo de saída
 

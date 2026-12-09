@@ -15,7 +15,9 @@
 
 <!-- ======================================================================== 1. capa -->
 <section class="capa" data-secao="inicio">
-  <img class="capa-fundo" src="../relatorio/figuras/b4_quadro_q11240.png" alt="">
+  <!-- a jogada do V04 em loop, com o filtro desenhado por cima, depois da rebatida do início (q11146–11301) -->
+  <div class="player capa-fundo" data-trecho="v04_jogada" data-autoplay data-loop data-de="11146" data-ate="11301"
+       data-velocidade="0.5" data-sem-faixa data-poster="../relatorio/figuras/b4_quadro_q11240.png"></div>
   <div class="capa-texto">
     <h1>Filtro de Kalman <span class="ambar">no ping-pong</span></h1>
     <p class="subtitulo">Rastreamento de uma bola de ping-pong com um filtro de Kalman escrito pela dupla</p>
@@ -28,7 +30,8 @@
   <aside class="notes">
     <p><b>0:20.</b> Apresentar a dupla e o tema: a Opção 01, rastrear um objeto colorido. O objeto é a bola laranja
     de ping-pong, e o filtro de Kalman é nosso, sem o <code>cv2.KalmanFilter</code>.</p>
-    <p>A cena do fundo é a jogada do V04 que volta na demonstração e nos resultados.</p>
+    <p>O fundo é a jogada do V04 que volta na demonstração e nos resultados, a meia velocidade e com o nosso filtro
+    desenhado por cima: o ponto âmbar é a estimativa, o anel azul é o detector.</p>
   </aside>
 </section>
 
@@ -300,10 +303,64 @@
 </section>
 
 <!-- ======================================================================== 9. filtro ao vivo -->
-<section data-secao="demos">
+<section class="demo" data-secao="demos">
   <div class="titulo"><h2>Filtro ao vivo <span class="ambar">no vídeo</span></h2></div>
-  <div class="em-construcao"><b>Fase 5.</b> A jogada do V04 com medição, predição, estimativa, região de busca e trilha por cima; mudar o modelo, σ<sub>d</sub>, σ<sub>m</sub> ou max-dark refaz a trilha na hora.</div>
-  <aside class="notes"><p><b>1:00.</b></p></aside>
+  <div class="corpo ao-vivo">
+    <div>
+      <div class="player" data-trecho="v04_jogada" data-controles data-velocidade="0.5"></div>
+      <ul class="legenda">
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-medicao" r="9"/></svg>medição</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-predicao" d="M-8 0H8M0-8V8"/></svg>predição</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><ellipse class="g-busca" rx="11" ry="7"/></svg>região de busca</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-trilha" d="M-12 6Q-4-10 4 0"/><circle class="g-estimativa" cx="5" cy="1" r="5"/></svg>estimativa e trilha</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-descartado" r="6"/></svg>candidato descartado</li>
+      </ul>
+    </div>
+    <div class="painel">
+      <div class="campo">
+        <span class="campo-rotulo">Modelo</span>
+        <div class="botoes" role="group" aria-label="Modelo">
+          <button data-modelo="cv">CV · velocidade</button><button data-modelo="ca">CA · aceleração</button>
+        </div>
+      </div>
+      <div class="campo">
+        <label class="campo-rotulo" for="av-sigma-d"><span>σ<sub>d</sub> · ruído de processo</span><output id="av-sigma-d-valor"></output></label>
+        <input type="range" id="av-sigma-d" min="0" max="1" step="0.001">
+        <div class="botoes" role="group" aria-label="Níveis de σd do experimento (ii)">
+          <button data-atalho="elefante">Elefante</button><button data-atalho="intermediario">Intermediário</button><button data-atalho="peixinho">Peixinho-dourado</button>
+        </div>
+      </div>
+      <div class="campo">
+        <label class="campo-rotulo" for="av-sigma-m"><span>σ<sub>m</sub> · ruído de medição</span><output id="av-sigma-m-valor"></output></label>
+        <input type="range" id="av-sigma-m" min="0.5" max="8" step="0.5">
+      </div>
+      <div class="campo">
+        <label class="campo-rotulo" for="av-max-dark"><span>max-dark</span><output id="av-max-dark-valor"></output></label>
+        <input type="range" id="av-max-dark" min="1" max="60" step="1">
+      </div>
+      <div class="leitura">
+        <span id="av-estado" class="estado"></span>
+        <p id="av-detalhe"></p>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo">Na jogada inteira (q11117–11318)</span>
+        <div id="av-resumo" class="resumo"></div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p><b>1:00.</b> A jogada do V04, com o nosso filtro rodando no navegador sobre os candidatos do detector. Teclas:
+    espaço ou K toca e pausa; vírgula e ponto andam 1 quadro; J e L, 10; H volta ao início.</p>
+    <p>1. Tocar a 0,5× desde o início. A bola vai até o jogador, some junto ao corpo (q11116–11124) e volta a mais de
+    30 px por quadro. A predição segue para a direita: a trilha fica 20 quadros no escuro e se perde. Uma trilha nova
+    nasce parada, com raio de busca de ~17 px, e só pega a bola em q11146, quando ela desacelera. É a falha do slide
+    de conclusão: a rebatida.</p>
+    <p>2. Pausar em q11240. O anel cinza à direita é o cabo da raquete, laranja também, fora da região de busca:
+    descartado pelo gating.</p>
+    <p>3. Elefante no CV (σ<sub>d</sub> 100): 15 trilhas novas e erro mediano de 5,6 px. Peixinho-dourado no CV
+    (5000): o erro cai para 2,6 px; com um detector preciso, confiar na medição compensa. σ<sub>m</sub> maior alarga a
+    busca; max-dark 5 perde a trilha mais vezes.</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 10. anteparo -->

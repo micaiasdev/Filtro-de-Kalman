@@ -1,7 +1,10 @@
-// Entrada da apresentação: monta o topo de cada slide (marca e aba das seções) e inicia o reveal.js.
+// Entrada da apresentação: monta o topo de cada slide (marca e aba das seções), os players de vídeo e as
+// demonstrações, e inicia o reveal.js.
 import Reveal from "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.esm.js";
 import RevealNotes from "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/notes/notes.esm.js";
 import RevealMath from "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/math/math.esm.js";
+import { Player, slideAtual, teclaDoPlayer } from "./player.js";
+import { montarAoVivo } from "./ao-vivo.js";
 
 // data-secao de cada <section> -> rótulo na aba
 const SECOES = [
@@ -53,10 +56,20 @@ const deck = new Reveal(document.querySelector(".reveal"), {
   backgroundTransition: "none",
   katex: { version: "0.16.47" },
   plugins: [RevealNotes, RevealMath.KaTeX],
+  // nos slides com um player de controles, o espaço, J, K, L, H, a vírgula e o ponto são do vídeo
+  keyboardCondition: (e) => !teclaDoPlayer(e),
 });
 
 montarTopo([...document.querySelectorAll(".reveal .slides > section")], (i) => deck.slide(i));
+
+const players = new Map([...document.querySelectorAll(".player[data-trecho]")].map((el) => [el, new Player(el)]));
+const aoVivo = document.querySelector(".ao-vivo");
+montarAoVivo(aoVivo.querySelector(".painel"), players.get(aoVivo.querySelector(".player")));
+for (const p of players.values()) p.iniciar().catch((erro) => console.error(erro));
+
 await deck.initialize();
+slideAtual(deck.getCurrentSlide());
+deck.on("slidechanged", (e) => slideAtual(e.currentSlide));
 
 // O navegador só baixa uma fonte quando um texto visível a usa, e o KaTeX esconde o texto até ela chegar:
 // sem isto, a fórmula de um slide aparece com letras faltando na primeira visita. Baixa as do KaTeX já.
@@ -65,3 +78,4 @@ for (const fonte of ["1em KaTeX_Main", "bold 1em KaTeX_Main", "italic 1em KaTeX_
   document.fonts.load(fonte);
 }
 window.deck = deck; // para depurar pelo console
+window.players = players;

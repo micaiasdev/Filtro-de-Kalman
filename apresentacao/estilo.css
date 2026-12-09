@@ -16,6 +16,13 @@
   --fonte-titulo: "Aileron", "Arimo", "Arial Black", sans-serif;
   --fonte-texto: "Arimo", Arial, sans-serif;
   --margem: 110px;                  /* margem lateral do palco */
+  /* o que o rastreador desenha, nas cores do enunciado (e do track.py), validadas para o fundo escuro com o
+     validate_palette.js do skill de dataviz; o âmbar do modelo (#ffa621) é claro demais para uma série e
+     encostaria no vermelho, então a estimativa usa um âmbar mais escuro */
+  --medicao: #338ced;
+  --predicao: #e5484d;
+  --estimativa: #d28e05;
+  --descartado: #bbbbbb;
 }
 
 html, body, .reveal-viewport { background: var(--preto); }
@@ -23,8 +30,10 @@ html, body, .reveal-viewport { background: var(--preto); }
 /* ---------------------------------------------------------------- base do reveal.js */
 .reveal { font-family: var(--fonte-texto); font-size: 24px; line-height: 1.35; color: var(--branco); }
 .reveal .slides { text-align: left; }
+/* clip, e não hidden: a aba âmbar passa da borda direita, e com hidden o slide ainda rolaria para o lado quando
+   algo nele pega o foco */
 .reveal .slides > section {
-  height: 1080px; padding: 0; box-sizing: border-box; overflow: hidden;
+  height: 1080px; padding: 0; box-sizing: border-box; overflow: clip;
   background: linear-gradient(155deg, var(--fundo-2) 0%, var(--fundo) 40%, var(--preto) 100%);
 }
 .reveal .progress { color: var(--ambar); height: 5px; }
@@ -106,6 +115,7 @@ section.capa .abas::before { background: var(--branco); }
 
 /* ---------------------------------------------------------------- capa */
 section.capa .capa-fundo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+section.capa .capa-fundo .quadro { height: 100%; aspect-ratio: auto; }
 section.capa::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.88) 34%, rgba(0, 0, 0, 0.4) 62%, rgba(0, 0, 0, 0.08) 100%); }
 section.capa::after { z-index: 1; }
@@ -189,6 +199,66 @@ section.capa::after { z-index: 1; }
 .diagrama .seta { fill: none; stroke: var(--cinza); stroke-width: 2.5; }
 .diagrama .rotulo { fill: var(--cinza); font: 400 18px var(--fonte-texto); }
 .diagrama .ponta { fill: var(--cinza); }
+
+/* ---------------------------------------------------------------- slides de demonstração: título numa linha só */
+section.demo .titulo { top: 168px; }
+section.demo .titulo h2 .ambar { display: inline; }
+section.demo .corpo { top: 284px; bottom: 36px; }
+
+/* ---------------------------------------------------------------- player: vídeo, desenho do filtro e controles */
+.player .quadro { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: var(--preto); }
+.player video, .player canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.player canvas { pointer-events: none; }
+.player .faixa { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 18px; font: 700 22px var(--fonte-texto);
+  letter-spacing: 0.04em; color: var(--branco); background: rgba(150, 24, 28, 0.9); }
+.player .faixa.perdida { background: rgba(58, 58, 58, 0.92); }
+.player .erro { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 40px;
+  text-align: center; font-size: 24px; color: var(--cinza); }
+.player .erro code { color: var(--ambar); }
+
+.transporte { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.transporte button, .painel button { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 6px 16px; border: 2px solid #3a3a3a; border-radius: 8px; background: #1b1b1b;
+  font: 700 20px var(--fonte-texto); color: var(--branco); cursor: pointer; }
+.transporte button:hover, .painel button:hover { border-color: var(--ambar); }
+.transporte button[aria-pressed="true"], .painel button[aria-pressed="true"],
+.transporte .tocar { border-color: var(--ambar); background: var(--ambar); color: var(--preto); }
+.transporte svg { display: block; width: 22px; height: 22px; fill: currentColor; }
+.transporte .tocar { min-width: 64px; }
+.linha-tempo { flex: 1; min-width: 0; height: 28px; margin: 0 6px; accent-color: var(--ambar); cursor: pointer; }
+.rotulo-quadro { min-width: 96px; font: 700 20px var(--fonte-texto); color: var(--cinza); font-variant-numeric: tabular-nums; }
+.velocidades { display: flex; gap: 6px; }
+.velocidades button { padding: 6px 10px; }
+
+/* ---------------------------------------------------------------- slide 9: filtro ao vivo */
+.ao-vivo { display: grid; grid-template-columns: 1090px 1fr; gap: 46px; align-items: start; }
+.legenda { display: flex; flex-wrap: wrap; gap: 8px 30px; margin: 14px 0 0; padding: 0; list-style: none;
+  font-size: 19px; color: var(--cinza); }
+.legenda li { display: flex; align-items: center; gap: 8px; }
+.legenda svg { width: 26px; height: 26px; overflow: visible; fill: none; stroke-width: 2.5; stroke-linecap: round; }
+.legenda .g-medicao { stroke: var(--medicao); }
+.legenda .g-predicao, .legenda .g-busca { stroke: var(--predicao); }
+.legenda .g-busca { stroke-width: 2; }
+.legenda .g-trilha { stroke: var(--estimativa); }
+.legenda .g-estimativa { fill: var(--estimativa); stroke: var(--preto); stroke-width: 1.5; }
+.legenda .g-descartado { stroke: var(--descartado); stroke-width: 2; }
+
+.painel { display: grid; gap: 24px; }
+.campo { display: grid; gap: 10px; }
+.campo-rotulo { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 20px; color: var(--cinza); }
+.campo-rotulo output { font: 700 24px var(--fonte-texto); color: var(--branco); white-space: nowrap; }
+.painel input[type="range"] { width: 100%; height: 28px; margin: 0; accent-color: var(--ambar); cursor: pointer; }
+.botoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.leitura { min-height: 92px; padding: 14px 20px; border-left: 4px solid var(--ambar); background: rgba(255, 255, 255, 0.04); }
+.estado { display: inline-block; padding: 3px 14px; border-radius: 6px; background: var(--ambar);
+  font: 700 22px var(--fonte-texto); letter-spacing: 0.04em; text-transform: uppercase; color: var(--preto); }
+.estado[data-status="no_escuro"] { background: #96181c; color: var(--branco); }
+.estado[data-status="perdido"], .estado[data-status="procurando"] { background: #3a3a3a; color: var(--branco); }
+.estado[data-status="nova_trilha"] { background: var(--medicao); color: var(--preto); }
+.leitura p { margin: 10px 0 0; font-size: 20px; color: var(--cinza); }
+.resumo { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 12px; }
+.resumo b { display: block; font: 700 36px/1.1 var(--fonte-titulo); color: var(--branco); white-space: nowrap; }
+.resumo span { font-size: 18px; color: var(--cinza); }
 
 /* ---------------------------------------------------------------- slide 13: conclusão */
 .conclusao { display: grid; grid-template-columns: repeat(3, 1fr); gap: 56px; }
