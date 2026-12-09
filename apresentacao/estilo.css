@@ -230,8 +230,8 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .velocidades { display: flex; gap: 6px; }
 .velocidades button { padding: 6px 10px; }
 
-/* ---------------------------------------------------------------- slide 9: filtro ao vivo */
-.ao-vivo { display: grid; grid-template-columns: 1090px 1fr; gap: 46px; align-items: start; }
+/* ---------------------------------------------------------------- slides 9 e 10: vídeo e painel */
+.video-painel { display: grid; grid-template-columns: 1090px 1fr; gap: 46px; align-items: start; }
 .legenda { display: flex; flex-wrap: wrap; gap: 8px 30px; margin: 14px 0 0; padding: 0; list-style: none;
   font-size: 19px; color: var(--cinza); }
 .legenda li { display: flex; align-items: center; gap: 8px; }
@@ -242,6 +242,7 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .legenda .g-trilha { stroke: var(--estimativa); }
 .legenda .g-estimativa { fill: var(--estimativa); stroke: var(--preto); stroke-width: 1.5; }
 .legenda .g-descartado { stroke: var(--descartado); stroke-width: 2; }
+.legenda .g-escondida { stroke: var(--branco); stroke-width: 2; stroke-dasharray: 3.5 3.5; stroke-linecap: butt; }
 
 .painel { display: grid; gap: 24px; }
 .campo { display: grid; gap: 10px; }
@@ -255,10 +256,29 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .estado[data-status="no_escuro"] { background: #96181c; color: var(--branco); }
 .estado[data-status="perdido"], .estado[data-status="procurando"] { background: #3a3a3a; color: var(--branco); }
 .estado[data-status="nova_trilha"] { background: var(--medicao); color: var(--preto); }
+.estado[data-desfecho="nova"] { background: var(--medicao); color: var(--preto); }
+.estado[data-desfecho="perdida"], .estado[data-desfecho="nada"] { background: #3a3a3a; color: var(--branco); }
+.estado[data-desfecho="nao"] { background: #96181c; color: var(--branco); }
 .leitura p { margin: 10px 0 0; font-size: 20px; color: var(--cinza); }
 .resumo { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 12px; }
 .resumo b { display: block; font: 700 36px/1.1 var(--fonte-titulo); color: var(--branco); white-space: nowrap; }
 .resumo span { font-size: 18px; color: var(--cinza); }
+
+/* ---------------------------------------------------------------- slide 10: o anteparo, na cor do track.py */
+/* a borda preta e branca, por dentro, destaca o cinza em qualquer fundo (a parede bege do V02, a mesa azul do V03)
+   sem passar da área que esconde a bola */
+.player .anteparo { position: absolute; background: #787878; cursor: move; touch-action: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 0 0 3px var(--branco); }
+.player .anteparo:focus-visible { outline: 4px solid var(--ambar); outline-offset: 4px; }
+/* os cantos ficam do lado de fora, para o anteparo pequeno ainda ter onde pegar para arrastar: 20 px para pegar e um
+   quadradinho branco que só aparece com o ponteiro em cima, com o foco ou no arrasto */
+.anteparo .alca { position: absolute; width: 20px; height: 20px; opacity: 0; }
+.anteparo .alca::after { content: ""; position: absolute; inset: 5px; border: 2px solid var(--preto); background: var(--branco); }
+.anteparo:hover .alca, .anteparo:focus-visible .alca, .anteparo.arrastando .alca { opacity: 1; }
+.anteparo .alca[data-alca="nw"] { left: -16px; top: -16px; cursor: nwse-resize; }
+.anteparo .alca[data-alca="ne"] { right: -16px; top: -16px; cursor: nesw-resize; }
+.anteparo .alca[data-alca="sw"] { left: -16px; bottom: -16px; cursor: nesw-resize; }
+.anteparo .alca[data-alca="se"] { right: -16px; bottom: -16px; cursor: nwse-resize; }
 
 /* ---------------------------------------------------------------- slide 13: conclusão */
 .conclusao { display: grid; grid-template-columns: repeat(3, 1fr); gap: 56px; }

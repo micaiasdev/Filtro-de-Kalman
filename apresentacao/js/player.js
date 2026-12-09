@@ -3,8 +3,10 @@
 //   anel azul: medição do detector     cruz vermelha: predição     elipse vermelha: região de busca
 //   ponto âmbar: estimativa            linha âmbar: trilha         anel cinza: candidato descartado
 // O vídeo do trecho começa no quadro q0 do MOV; os candidatos do JSON começam antes, em pre, para a trilha já
-// chegar formada ao primeiro quadro do vídeo.
+// chegar formada ao primeiro quadro do vídeo. Com um anteparo na configuração, o rastreador roda sobre os
+// candidatos com o anteparo pintado (oclusao.js).
 import { rodar_rastreador } from "./tracker.js";
+import { esconder } from "./oclusao.js";
 
 // padrões de cada modelo, como no track.py (o σd tem unidade diferente em cada um)
 export const PADROES = { ca: { sigmaD: 6000, maxDark: 20 }, cv: { sigmaD: 800, maxDark: 30 } };
@@ -108,87 +110,125 @@ export class Player {
   constructor(raiz) {
     const o = raiz.dataset;
     this.raiz = raiz;
+    this.trecho = o.trecho;
     this.controles = "controles" in o;
     this.autoplay = "autoplay" in o;
     this.loop = "loop" in o;
     this.comFaixa = !("semFaixa" in o);
     this.velocidade = Number(o.velocidade ?? 1);
-    this.cfg = { modelo: "ca", ...PADROES.ca, sigmaM: 2 };
+    this.cfg = { modelo: "ca", ...PADROES.ca, sigmaM: 2, anteparo: null };   // anteparo: [x0, y0, x1, y1]
     this.i = 0;                         // quadro do vídeo na tela
-    this.aoQuadro = null;               // (i, saída do rastreador) a cada quadro mostrado
+    this.pronto = false;                // o vídeo do trecho atual já carregou
+    // ganchos para o painel de cada slide
+    this.aoCarregar = null;             // () quando chegam os dados de um trecho, antes da primeira rodada
     this.aoRodar = null;                // () a cada rodada nova do rastreador
+    this.aoQuadro = null;               // (i, saída do rastreador) a cada quadro mostrado
+    this.aoDesenhar = null;             // (ctx, j) antes do desenho do filtro no quadro j do rastreador
     raiz.innerHTML = `<div class="quadro"><video muted playsinline preload="auto" disablepictureinpicture
         ${o.poster ? `poster="${o.poster}"` : ""}></video><canvas></canvas><div class="faixa" hidden></div></div>`
       + (this.controles ? TRANSPORTE : "");
     this.video = raiz.querySelector("video");
     this.tela = raiz.querySelector("canvas");
     this.faixa = raiz.querySelector(".faixa");
+    this.video.addEventListener("ended", () => {
+      if (!this.loop) return;
+      this.#posicionar(this.de);
+      this.tocar();
+    });
+    if (this.controles) this.#montarControles();
     todos.push(this);
   }
 
-  /** Baixa o trecho, roda o rastreador e mostra o primeiro quadro. */
+  /** Baixa o trecho do data-trecho, roda o rastreador e mostra o primeiro quadro. */
   async iniciar() {
+    await this.#carregar(this.trecho);
+    if (this.autoplay && corrente?.contains(this.raiz)) this.tocar();
+  }
+
+  /** Põe outro trecho na tela, parado no início (o slide do anteparo alterna entre o V03 e o V02). */
+  trocarTrecho(nome) {
+    this.video.pause();
+    return this.#carregar(nome);
+  }
+
+  #vez = 0;                             // a troca de trecho mais recente; uma mais nova cancela as anteriores
+
+  async #carregar(nome) {
+    const vez = ++this.#vez;
+    const quadro = this.raiz.querySelector(".quadro");
+    let trecho;
     try {
-      const { dados, url } = await carregarTrecho(this.raiz.dataset.trecho);
-      const o = this.raiz.dataset;
-      this.dados = dados;
-      this.fps = dados.fps;
-      this.n = dados.q1 - dados.q0 + 1;          // quadros do vídeo
-      this.desloc = dados.q0 - dados.pre;        // o quadro i do vídeo é a saída desloc + i do rastreador
-      this.de = o.de ? Number(o.de) - dados.q0 : 0;              // intervalo do loop, em quadros do vídeo
-      this.ate = o.ate ? Number(o.ate) - dados.q0 : this.n - 1;
-      this.tela.width = dados.largura * ESCALA;
-      this.tela.height = dados.altura * ESCALA;
-      this.ctx = this.tela.getContext("2d");
-      this.ctx.setTransform(ESCALA, 0, 0, ESCALA, 0, 0);
-      const css = getComputedStyle(document.documentElement);
-      this.cores = Object.fromEntries(["medicao", "predicao", "estimativa", "descartado"]
-        .map((c) => [c, css.getPropertyValue(`--${c}`).trim()]));
-      this.rodar();
-      const pronto = new Promise((ok) => this.video.addEventListener("loadeddata", ok, { once: true }));
-      this.video.src = url;
-      await pronto;
-      this.video.defaultPlaybackRate = this.video.playbackRate = this.velocidade;
-      if (this.controles) this.#montarControles();
-      // A cada quadro que o navegador apresenta (mediaTime é o instante do quadro), o desenho do quadro certo.
-      // Depois de um irPara(), o aviso de um quadro anterior pode chegar atrasado: até o quadro pedido chegar,
-      // os avisos com o vídeo parado são ignorados.
-      const aCadaQuadro = (_, meta) => {
-        const i = this.apresentado = Math.round(meta.mediaTime * this.fps);
-        if (!this.video.paused) {
-          this.pedido = null;
-          if (this.loop && i >= this.ate) this.#posicionar(this.de);
-          this.#mostrar(i);
-        } else if (this.pedido === null) this.#mostrar(i);     // o último quadro antes da pausa
-        else if (i === this.pedido) this.pedido = null;        // o quadro pedido chegou (já está desenhado)
-        this.video.requestVideoFrameCallback(aCadaQuadro);
-      };
-      this.video.requestVideoFrameCallback(aCadaQuadro);
-      this.video.addEventListener("ended", () => {
-        if (!this.loop) return;
-        this.#posicionar(this.de);
-        this.tocar();
-      });
-      this.pedido = this.de;
-      this.#posicionar(this.de);
-      this.#mostrar(this.de);
-      if (this.autoplay && corrente?.contains(this.raiz)) this.tocar();
+      trecho = await carregarTrecho(nome);
     } catch (erro) {
-      this.raiz.querySelector(".quadro").insertAdjacentHTML("beforeend",
+      quadro.querySelector(".erro")?.remove();
+      quadro.insertAdjacentHTML("beforeend",
         `<p class="erro">Não consegui carregar o trecho: ${erro.message}.<br>Os vídeos não vão para o git; gere-os com
         <code>python src/apresentacao.py videos</code>.</p>`);
       throw erro;
     }
+    if (vez !== this.#vez) return;
+    quadro.querySelector(".erro")?.remove();
+    const { dados, url } = trecho, o = this.raiz.dataset;
+    this.pronto = false;
+    this.trecho = nome;
+    this.dados = dados;
+    this.fps = dados.fps;
+    this.n = dados.q1 - dados.q0 + 1;          // quadros do vídeo
+    this.desloc = dados.q0 - dados.pre;        // o quadro i do vídeo é a saída desloc + i do rastreador
+    this.de = o.de ? Number(o.de) - dados.q0 : 0;              // intervalo do loop, em quadros do vídeo
+    this.ate = o.ate ? Number(o.ate) - dados.q0 : this.n - 1;
+    this.tela.width = dados.largura * ESCALA;
+    this.tela.height = dados.altura * ESCALA;
+    this.ctx = this.tela.getContext("2d");
+    this.ctx.setTransform(ESCALA, 0, 0, ESCALA, 0, 0);
+    const css = getComputedStyle(document.documentElement);
+    this.cores ??= Object.fromEntries(["medicao", "predicao", "estimativa", "descartado"]
+      .map((c) => [c, css.getPropertyValue(`--${c}`).trim()]));
+    this.aoCarregar?.();
+    this.#calcular();
+    const carregou = new Promise((ok) => this.video.addEventListener("loadeddata", ok, { once: true }));
+    this.video.src = url;
+    await carregou;
+    if (vez !== this.#vez) return;
+    this.pronto = true;
+    this.video.defaultPlaybackRate = this.video.playbackRate = this.velocidade;
+    if (this.controles) this.linhaTempo.max = this.n - 1;
+    // um aviso de quadro pendente por vez, também depois de trocar o vídeo
+    if (this.rvfc !== undefined) this.video.cancelVideoFrameCallback(this.rvfc);
+    this.rvfc = this.video.requestVideoFrameCallback(this.#aCadaQuadro);
+    this.pedido = this.de;
+    this.#posicionar(this.de);
+    this.#mostrar(this.de);
   }
+
+  // A cada quadro que o navegador apresenta (mediaTime é o instante do quadro), o desenho do quadro certo.
+  // Depois de um irPara(), o aviso de um quadro anterior pode chegar atrasado: até o quadro pedido chegar,
+  // os avisos com o vídeo parado são ignorados.
+  #aCadaQuadro = (_, meta) => {
+    const i = this.apresentado = Math.round(meta.mediaTime * this.fps);
+    if (!this.video.paused) {
+      this.pedido = null;
+      if (this.loop && i >= this.ate) this.#posicionar(this.de);
+      this.#mostrar(i);
+    } else if (this.pedido === null) this.#mostrar(i);     // o último quadro antes da pausa
+    else if (i === this.pedido) this.pedido = null;        // o quadro pedido chegou (já está desenhado)
+    this.rvfc = this.video.requestVideoFrameCallback(this.#aCadaQuadro);
+  };
 
   /** Roda o rastreador de novo sobre todos os candidatos, com a configuração atual mais `mudancas`. */
   rodar(mudancas = {}) {
     Object.assign(this.cfg, mudancas);
-    const { modelo, sigmaD, maxDark, sigmaM } = this.cfg;
-    this.saidas = rodar_rastreador(this.dados.cands, [modelo, sigmaD, maxDark], 1 / this.fps, sigmaM);
+    if (!this.dados) return;                   // ainda carregando: a primeira rodada já usa a configuração nova
+    this.#calcular();
+    if (this.pronto) this.#mostrar(this.i);
+  }
+
+  #calcular() {
+    const { modelo, sigmaD, maxDark, sigmaM, anteparo } = this.cfg;
+    const cands = anteparo ? esconder(this.dados.cands, anteparo) : this.dados.cands;
+    this.saidas = rodar_rastreador(cands, [modelo, sigmaD, maxDark], 1 / this.fps, sigmaM);
     this.inicios = inicioDasTrilhas(this.saidas);
     this.aoRodar?.();
-    if (this.ctx && this.video.src) this.#mostrar(this.i);
   }
 
   /** Saída do rastreador no quadro i do vídeo. */
@@ -197,6 +237,7 @@ export class Player {
   // ---------------------------------------------------------------- controle do vídeo
   /** Para no quadro i do vídeo. */
   irPara(i) {
+    if (!this.pronto) return;
     i = this.pedido = Math.max(0, Math.min(this.n - 1, i));
     this.video.pause();
     this.#posicionar(i);
@@ -211,8 +252,8 @@ export class Player {
   }
 
   tocar() {
-    if (!this.video.src) return;                     // ainda carregando: iniciar() toca no fim, se for o caso
-    this.video.play().catch((erro) => console.warn(`o vídeo de ${this.raiz.dataset.trecho} não tocou:`, erro.message));
+    if (!this.pronto) return;                        // ainda carregando: iniciar() toca no fim, se for o caso
+    this.video.play().catch((erro) => console.warn(`o vídeo de ${this.trecho} não tocou:`, erro.message));
   }
 
   #posicionar(i) {
@@ -248,6 +289,7 @@ export class Player {
     const ctx = this.ctx, s = this.saidas[j], cor = this.cores;
     const { largura, altura } = this.dados;
     ctx.clearRect(0, 0, largura, altura);
+    this.aoDesenhar?.(ctx, j);
     ctx.lineCap = ctx.lineJoin = "round";
     const anel = (p, r, c, w) => {
       ctx.beginPath();
@@ -300,7 +342,6 @@ export class Player {
     const barra = this.raiz.querySelector(".transporte");
     this.linhaTempo = barra.querySelector(".linha-tempo");
     this.rotuloQuadro = barra.querySelector(".rotulo-quadro");
-    this.linhaTempo.max = this.n - 1;
     const tocar = barra.querySelector(".tocar");
     const estado = () => {
       const pausado = this.video.paused;

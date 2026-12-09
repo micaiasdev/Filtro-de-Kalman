@@ -305,7 +305,7 @@
 <!-- ======================================================================== 9. filtro ao vivo -->
 <section class="demo" data-secao="demos">
   <div class="titulo"><h2>Filtro ao vivo <span class="ambar">no vídeo</span></h2></div>
-  <div class="corpo ao-vivo">
+  <div class="corpo video-painel" id="demo-ao-vivo">
     <div>
       <div class="player" data-trecho="v04_jogada" data-controles data-velocidade="0.5"></div>
       <ul class="legenda">
@@ -364,10 +364,70 @@
 </section>
 
 <!-- ======================================================================== 10. anteparo -->
-<section data-secao="demos">
+<section class="demo" data-secao="demos">
   <div class="titulo"><h2>Anteparo <span class="ambar">arrastável</span></h2></div>
-  <div class="em-construcao"><b>Fase 6.</b> Um retângulo cinza sobre o V03 ou o V02 esconde a bola; a região de busca cresce, e o painel mostra o erro da predição e o desfecho.</div>
-  <aside class="notes"><p><b>1:15.</b></p></aside>
+  <div class="corpo video-painel" id="demo-anteparo">
+    <div>
+      <div class="player" data-trecho="v03_rolando" data-controles data-velocidade="0.5"></div>
+      <ul class="legenda">
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-medicao" r="9"/></svg>medição</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-predicao" d="M-8 0H8M0-8V8"/></svg>predição</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><ellipse class="g-busca" rx="11" ry="7"/></svg>região de busca</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-trilha" d="M-12 6Q-4-10 4 0"/><circle class="g-estimativa" cx="5" cy="1" r="5"/></svg>estimativa e trilha</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-escondida" r="9"/></svg>bola atrás do anteparo</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-descartado" r="6"/></svg>candidato descartado</li>
+      </ul>
+    </div>
+    <div class="painel">
+      <div class="campo">
+        <span class="campo-rotulo">Trecho</span>
+        <div class="botoes" role="group" aria-label="Trecho">
+          <button data-trecho="v03_rolando">V03 · rolando</button><button data-trecho="v02_quiques">V02 · voo e quique</button>
+        </div>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo">Anteparos da Tabela 4 · quadros escondidos</span>
+        <div class="botoes" id="an-casos" role="group" aria-label="Anteparos da Tabela 4"></div>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo">Modelo</span>
+        <div class="botoes" role="group" aria-label="Modelo">
+          <button data-modelo="cv">CV · velocidade</button><button data-modelo="ca">CA · aceleração</button>
+        </div>
+      </div>
+      <div class="campo">
+        <label class="campo-rotulo" for="an-max-dark"><span>max-dark</span><output id="an-max-dark-valor"></output></label>
+        <input type="range" id="an-max-dark" min="1" max="60" step="1">
+      </div>
+      <div class="leitura">
+        <span id="an-desfecho" class="estado"></span>
+        <p id="an-detalhe"></p>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo">Atrás do anteparo</span>
+        <div id="an-resumo" class="resumo"></div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p><b>1:15.</b> O retângulo cinza é um anteparo: arrastar move, um canto muda o tamanho (pelo Tab, com o foco
+    nele, as setas movem, Shift e as setas mudam o tamanho, e Esc devolve as setas aos slides). Os botões trazem os
+    anteparos da Tabela 4, e a cada mudança o filtro roda de novo sobre o trecho inteiro. O círculo tracejado é a bola
+    atrás do anteparo; o erro do painel é a distância da estimativa até ela.</p>
+    <p>1. V03, 10 quadros, tocar a 0,5× (H volta ao início). A medição some, a cruz da predição segue em frente, a
+    região de busca cresce a cada quadro sem correção, e a bola volta dentro dela: mesma trilha, erro máximo de 3,4 px.</p>
+    <p>2. 20 e 30 quadros: mesma trilha, com 10 e 24 px. 45: com mais de 30 quadros no escuro a trilha é apagada,
+    perdida e readquirida. Subir o max-dark para 60: mesma trilha, mas o erro chega a 56 px, e uma busca tão larga
+    arrisca pegar outro objeto laranja.</p>
+    <p>3. V02, 12 quadros no ápice, com o CV: a predição segue em linha reta e a bola cai (½gt²); ela volta fora da
+    busca, e uma trilha nova a pega (62 px). Trocar para o CA: a aceleração estimada antes da oclusão leva a predição
+    pela parábola, e a mesma trilha a reencontra (15 px). No quique (6 quadros), nenhum dos dois prevê o impulso.
+    E o contrário: de volta ao V03 com o CA, o erro em 10 quadros sobe de 3 para 21 px. A bola rolando quase não
+    acelera; a aceleração que o CA estima ali é quase só ruído, e a predição a multiplica por t²/2.</p>
+    <p>Diferença para o Python: lá o anteparo é pintado no quadro antes do detector; aqui só há os candidatos já
+    detectados, e a pintura é emulada com a parte da bola que o retângulo não cobre. Os 11 anteparos da Tabela 4 dão
+    os mesmos quadros escondidos e o mesmo desfecho, com o erro a menos de 1 px ou 5% (tests/test_apresentacao.py).</p>
+  </aside>
 </section>
 
 <!-- ======================================================================== 11. bruta × filtrada -->

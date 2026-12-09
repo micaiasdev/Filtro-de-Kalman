@@ -1,10 +1,14 @@
-"""Confere o filtro e o rastreador da apresentação (apresentacao/js/kalman.js e tracker.js) contra o Python.
+"""Confere o JavaScript da apresentação (apresentacao/js/) contra o Python.
 
-O tracker.js roda no Node sobre os candidatos dos três trechos da apresentação (apresentacao/dados/*.json), e o
-tracker.BallTracker roda aqui sobre os mesmos candidatos, com o mesmo dt. O laço é o do rodar_rastreador() do
-experimentos.py, que reproduz o log.csv do track.py. Em todos os quadros, os dois têm de dar o mesmo status e os
-mesmos quadros no escuro, e a mesma medição, predição, estimativa, região de busca e candidatos descartados, até
-1e-6 px.
+1. Filtro e rastreador (kalman.js e tracker.js): o tracker.js roda no Node sobre os candidatos dos três trechos
+   da apresentação (apresentacao/dados/*.json), e o tracker.BallTracker roda aqui sobre os mesmos candidatos, com
+   o mesmo dt. O laço é o do rodar_rastreador() do experimentos.py, que reproduz o log.csv do track.py. Em todos os
+   quadros, os dois têm de dar o mesmo status e os mesmos quadros no escuro, e a mesma medição, predição,
+   estimativa, região de busca e candidatos descartados, até 1e-6 px.
+2. Anteparo (oclusao.js): o experimento de oclusão pinta o anteparo no quadro antes do detector; o slide só tem os
+   candidatos e emula a pintura. Com os 11 anteparos da Tabela 4 (CV, σd 800), o slide tem de dar os mesmos
+   quadros escondidos e o mesmo desfecho da tabela (tabela_oclusao.csv, copiada nos JSON), e o erro médio e o
+   máximo da predição a menos de 1 px ou 5% dela.
 
 Uso:  python tests/test_apresentacao.py      (precisa do Node 18 ou mais novo no PATH)
 """
@@ -45,14 +49,32 @@ for (const nome of trechos) {
 process.stdout.write(JSON.stringify(saida));
 """
 
+# Roda cada anteparo da Tabela 4 como o slide do anteparo: rastreador com o anteparo pintado e métricas da oclusão
+NODE_ANTEPARO = """
+const [url_js, url_dados, pedido] = process.argv.slice(1);
+const { rodar_rastreador } = await import(new URL("tracker.js", url_js));
+const { DESFECHO, esconder, medirOclusao, referencia } = await import(new URL("oclusao.js", url_js));
+const { readFileSync } = await import("node:fs");
+const saida = {};
+for (const nome of JSON.parse(pedido)) {
+  const d = JSON.parse(readFileSync(new URL(`${nome}.json`, url_dados), "utf8"));
+  for (const a of d.anteparos) {
+    const s = rodar_rastreador(esconder(d.cands, a.anteparo), ["cv", 800, a.max_dark], 1 / d.fps, 2.0);
+    const m = medirOclusao(d, referencia(d.cands, a.anteparo), s);
+    saida[a.caso] = m && { ...m, desfecho: DESFECHO[m.desfecho] };
+  }
+}
+process.stdout.write(JSON.stringify(saida));
+"""
 
-def rodar_js():
+
+def rodar_js(script=NODE, pedido=None):
     node = shutil.which("node")
     if node is None:
         raise RuntimeError("o teste precisa do Node (https://nodejs.org) no PATH")
     pasta = RAIZ / "apresentacao"
-    pedido = json.dumps({"trechos": TRECHOS, "configs": CONFIGS})
-    feito = subprocess.run([node, "--input-type=module", "-e", NODE, (pasta / "js").as_uri() + "/",
+    pedido = json.dumps({"trechos": TRECHOS, "configs": CONFIGS} if pedido is None else pedido)
+    feito = subprocess.run([node, "--input-type=module", "-e", script, (pasta / "js").as_uri() + "/",
                             (pasta / "dados").as_uri() + "/", pedido],
                            capture_output=True, text=True, encoding="utf-8", check=False)
     if feito.returncode != 0:
@@ -106,6 +128,27 @@ def test_tracker_js_igual_ao_python():
     return vistos
 
 
+def test_anteparo_js_reproduz_tabela4():
+    js = rodar_js(NODE_ANTEPARO, ["v03_rolando", "v02_quiques"])
+    pior = 0.0
+    for nome in ("v03_rolando", "v02_quiques"):
+        with open(RAIZ / "apresentacao" / "dados" / f"{nome}.json", encoding="utf-8") as f:
+            casos = json.load(f)["anteparos"]
+        for a in casos:
+            m = js[a["caso"]]
+            assert m is not None, (a["caso"], "o anteparo não esconde a bola")
+            assert (m["escondidos"], m["h0"], m["h1"]) == (a["escondidos"], a["q0"], a["q1"]), (a["caso"], m)
+            assert m["desfecho"] == a["desfecho"], (a["caso"], m["desfecho"], a["desfecho"])
+            for campo_js, campo_py in (("erroMedio", "erro_medio"), ("erroMax", "erro_max")):
+                folga = max(1.0, 0.05 * a[campo_py])
+                assert abs(m[campo_js] - a[campo_py]) <= folga, (a["caso"], campo_py, m[campo_js], a[campo_py])
+                pior = max(pior, abs(m[campo_js] - a[campo_py]) / folga)
+    assert len(js) == 11, sorted(js)
+    return pior
+
+
 if __name__ == "__main__":
     vistos = test_tracker_js_igual_ao_python()
     print(f"apresentacao: OK ({len(TRECHOS)} trechos × {len(CONFIGS)} configurações; status: {dict(vistos)})")
+    pior = test_anteparo_js_reproduz_tabela4()
+    print(f"anteparo: OK (11 casos da Tabela 4; maior diferença de erro = {pior:.0%} da folga)")

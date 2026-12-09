@@ -5,6 +5,7 @@ import RevealNotes from "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/not
 import RevealMath from "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/math/math.esm.js";
 import { Player, slideAtual, teclaDoPlayer } from "./player.js";
 import { montarAoVivo } from "./ao-vivo.js";
+import { montarAnteparo } from "./anteparo.js";
 
 // data-secao de cada <section> -> rótulo na aba
 const SECOES = [
@@ -63,8 +64,13 @@ const deck = new Reveal(document.querySelector(".reveal"), {
 montarTopo([...document.querySelectorAll(".reveal .slides > section")], (i) => deck.slide(i));
 
 const players = new Map([...document.querySelectorAll(".player[data-trecho]")].map((el) => [el, new Player(el)]));
-const aoVivo = document.querySelector(".ao-vivo");
-montarAoVivo(aoVivo.querySelector(".painel"), players.get(aoVivo.querySelector(".player")));
+// cada demonstração: o painel e o player do slide
+const demo = (id) => {
+  const el = document.getElementById(id);
+  return [el.querySelector(".painel"), players.get(el.querySelector(".player"))];
+};
+montarAoVivo(...demo("demo-ao-vivo"));
+montarAnteparo(...demo("demo-anteparo"));
 for (const p of players.values()) p.iniciar().catch((erro) => console.error(erro));
 
 await deck.initialize();
