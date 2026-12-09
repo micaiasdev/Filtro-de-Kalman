@@ -31,6 +31,7 @@ python -m venv .venv
 | `tests/test_tracker.py` | Confere o ciclo de vida da trilha com detecções sintéticas |
 | `tests/test_anteparo.py` | Confere o anteparo virtual, o contorno da estimativa e os padrões do `track.py` (num vídeo sintético) |
 | `tests/test_mesa.py` | Confere a escala dos cliques e o JSON do `mesa.py` (sem GUI) |
+| `tests/test_apresentacao.py` | Confere o filtro e o rastreador em JavaScript da apresentação contra os do Python, quadro a quadro (precisa do Node) |
 | `src/medir_ruido.py` | Mede o ruído do detector (bola parada no V01, rolando no V03) para escolher o Σm |
 | `src/crescimento_busca.py` | Calcula o crescimento da região de busca no escuro (justifica o `--max-dark`) |
 | `src/experimentos.py` | Experimentos da Fase 2 (`oclusao`: anteparo virtual no V03 e V02 e falhas naturais do V04; `anotacao`: conferência da referência manual e rastreador × anotação; `sigma_d`: três níveis de Σd nos modelos CV e CA, elefante × peixinho-dourado; `trajetoria`: trajetória bruta do detector × filtrada, com variância, erro contra a anotação, quadros recuperados e atraso; `predicao`: erro da predição a k quadros, CV × CA, e a região de busca depois de k quadros no escuro; `deteccao`: passos intermediários do detector (Figura 2), cor de cada objeto, sensibilidade da faixa HSV e laranja fixo de cada clipe); saída em `output/experimentos/` |
