@@ -38,6 +38,8 @@ python -m venv .venv
 | `relatorio/fundamentacao.md` | Rascunho da Fundamentação Teórica: modelo, escolha de Σm e de max-dark, validação |
 | `relatorio/resultados.md` | Rascunho dos Resultados e Discussão (figuras em `relatorio/figuras/`) |
 | `relatorio/relatorio.html` | Relatório em PDF (4 a 6 páginas), em HTML; `python relatorio/gerar_pdf.py` imprime `output/relatorio/relatorio.pdf` com o Chrome ou o Edge |
+| `apresentacao/` | Apresentação em slides HTML (reveal.js), com o filtro rodando no navegador; ver a seção Apresentação |
+| `src/apresentacao.py` | Gera o que a apresentação usa: fontes do modelo, figuras, trechos de vídeo em H.264 e dados em JSON |
 | `Roteiro_Gravacao.md` | Como os clipes foram (e devem ser) gravados |
 | `Plano_de_Trabalho.md` | Fases do trabalho e divisão da dupla |
 
@@ -84,6 +86,23 @@ Os padrões foram escolhidos no experimento (ii) (`relatorio/resultados.md`). Co
 rastreador volta à configuração usada nos outros experimentos (σd = 800, max-dark 30).
 
 Saída em `output/<clipe>_<modelo>_<sigma>/` (ou `_ant_<x0>_<y0>_<x1>_<y1>` com `--anteparo`): `video.mp4` e `log.csv` (uma linha por quadro).
+
+## Apresentação
+
+Slides em HTML, com vídeos que avançam quadro a quadro e o filtro rodando no navegador. As fontes,
+as figuras e os dados já estão no repositório; os trechos de vídeo não (são gerados a partir de
+`files/`, no Windows, pelo codificador H.264 do Media Foundation):
+
+```powershell
+# trechos de vídeo (apresentacao/videos/); sem etapa, refaz também fontes, figuras e dados
+.venv\Scripts\python src\apresentacao.py videos
+
+# abre a apresentação no navegador (servidor local em http://127.0.0.1:8000/apresentacao/)
+.venv\Scripts\python apresentacao\abrir.py
+```
+
+Precisa de internet para o reveal.js, o KaTeX e o D3, que vêm de CDN. Teclas: setas para os slides,
+**S** abre a janela do apresentador (notas e cronômetro; permita a janela pop-up), **O** mostra todos os slides.
 
 ## Cores do vídeo de saída
 
