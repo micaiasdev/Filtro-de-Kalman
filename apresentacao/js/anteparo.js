@@ -1,4 +1,4 @@
-// Slide "Anteparo arrastável": um retângulo cinza sobre o vídeo, que se arrasta e se redimensiona, esconde a bola
+// Slide "Oclusão arrastável": um retângulo cinza sobre o vídeo, que se arrasta e se redimensiona, esconde a bola
 // do detector (oclusao.js). A cada mudança, o rastreador roda de novo sobre o trecho inteiro, e o painel mostra o
 // que aconteceu atrás do anteparo, com as definições da Tabela 4 do relatório: quantos quadros a bola ficou
 // escondida, o erro da estimativa contra a bola sem anteparo e o desfecho.
@@ -65,7 +65,7 @@ export function montarAnteparo(painel, player) {
     chip.dataset.desfecho = m?.desfecho ?? "nada";
     chip.textContent = m ? DESFECHO[m.desfecho] : "Bola à vista";
     $("#an-detalhe").textContent = m ? `Escondida de q${m.h0} a q${m.h1}. ${explicar(m, cfg.maxDark, dados.q1)}`
-      : "O anteparo não esconde a bola em nenhum quadro: arraste-o para o caminho dela.";
+      : "A oclusão não esconde a bola em nenhum quadro: arraste-a para o caminho dela.";
     $("#an-resumo").innerHTML = `
       <div><b>${m?.escondidos ?? 0}</b><span>escondidos</span></div>
       <div><b>${m?.soPredicao ?? 0}</b><span>só predição</span></div>
@@ -111,9 +111,9 @@ function criarRetangulo(player) {
   el.tabIndex = 0;
   el.dataset.preventSwipe = "";                   // o reveal.js não passa o slide num arrasto pela tela de toque
   el.setAttribute("role", "application");
-  el.setAttribute("aria-roledescription", "anteparo");
+  el.setAttribute("aria-roledescription", "oclusão");
   el.setAttribute("aria-label",
-    "Anteparo: com o foco nele, as setas o movem, Shift e as setas mudam o tamanho, e Esc devolve as setas aos slides");
+    "Oclusão: com o foco nela, as setas a movem, Shift e as setas mudam o tamanho, e Esc devolve as setas aos slides");
   el.innerHTML = ["nw", "ne", "sw", "se"].map((c) => `<span class="alca" data-alca="${c}"></span>`).join("");
   quadro.insertBefore(el, player.tela);
 

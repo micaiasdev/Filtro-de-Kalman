@@ -373,7 +373,7 @@
     sozinho: toda medição corrige, sem a região de busca. Passar o mouse num gráfico mostra aquele quadro na cena (pelo
     Tab, as setas andam quadro a quadro).</p>
     <p>1. CV intermediário (σ<sub>d</sub> 800), "Lançar a bola". O ganho K começa perto de 1 (o filtro ainda não sabe
-    nada e confia na medição) e cai para 0,38. Atrás do anteparo (q22–33) não há correção: a incerteza sobe de 1,2 para
+    nada e confia na medição) e cai para 0,38. Na oclusão (q22–33) não há correção: a incerteza sobe de 1,2 para
     8 px, a predição do CV segue reta, a bola cai, e o erro chega a 68 px. A medição volta e a incerteza cai para 2 px.</p>
     <p>2. Elefante (100): K de 0,15, só 11% do tremor da medição passa, mas a velocidade estimada é a de 10,6 quadros
     atrás; no quique a estimativa continua descendo e o erro passa de 100 px. Peixinho-dourado (5000): K de 0,69, atraso
@@ -446,9 +446,9 @@
   </aside>
 </section>
 
-<!-- ======================================================================== 10. anteparo -->
+<!-- ======================================================================== 10. oclusão -->
 <section class="demo" data-secao="demos">
-  <div class="titulo"><h2>Anteparo <span class="ambar">arrastável</span></h2></div>
+  <div class="titulo"><h2>Oclusão <span class="ambar">arrastável</span></h2></div>
   <div class="corpo video-painel" id="demo-anteparo">
     <div>
       <div class="player" data-trecho="v03_rolando" data-controles data-velocidade="0.5"></div>
@@ -457,7 +457,7 @@
         <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-predicao" d="M-8 0H8M0-8V8"/></svg>predição</li>
         <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><ellipse class="g-busca" rx="11" ry="7"/></svg>região de busca</li>
         <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-trilha" d="M-12 6Q-4-10 4 0"/><circle class="g-estimativa" cx="5" cy="1" r="5"/></svg>estimativa e trilha</li>
-        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-escondida" r="9"/></svg>bola atrás do anteparo</li>
+        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-escondida" r="9"/></svg>bola sob a oclusão</li>
         <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-descartado" r="6"/></svg>candidato descartado</li>
       </ul>
     </div>
@@ -469,8 +469,8 @@
         </div>
       </div>
       <div class="campo">
-        <span class="campo-rotulo">Anteparos da Tabela 4 · quadros escondidos</span>
-        <div class="botoes" id="an-casos" role="group" aria-label="Anteparos da Tabela 4"></div>
+        <span class="campo-rotulo">Oclusões da Tabela 4 · quadros escondidos</span>
+        <div class="botoes" id="an-casos" role="group" aria-label="Oclusões da Tabela 4"></div>
       </div>
       <div class="campo">
         <span class="campo-rotulo">Modelo</span>
@@ -487,16 +487,16 @@
         <p id="an-detalhe"></p>
       </div>
       <div class="campo">
-        <span class="campo-rotulo">Atrás do anteparo</span>
+        <span class="campo-rotulo">Durante a oclusão</span>
         <div id="an-resumo" class="resumo"></div>
       </div>
     </div>
   </div>
   <aside class="notes">
-    <p><b>1:15.</b> O retângulo cinza é um anteparo: arrastar move, um canto muda o tamanho (pelo Tab, com o foco
-    nele, as setas movem, Shift e as setas mudam o tamanho, e Esc devolve as setas aos slides). Os botões trazem os
-    anteparos da Tabela 4, e a cada mudança o filtro roda de novo sobre o trecho inteiro. O círculo tracejado é a bola
-    atrás do anteparo; o erro do painel é a distância da estimativa até ela.</p>
+    <p><b>1:15.</b> O retângulo cinza é a oclusão: arrastar move, um canto muda o tamanho (pelo Tab, com o foco
+    nele, as setas movem, Shift e as setas mudam o tamanho, e Esc devolve as setas aos slides). Os botões trazem as
+    oclusões da Tabela 4, e a cada mudança o filtro roda de novo sobre o trecho inteiro. O círculo tracejado é a bola
+    sob a oclusão; o erro do painel é a distância da estimativa até ela.</p>
     <p>1. V03, 10 quadros, tocar a 0,5× (H volta ao início). A medição some, a cruz da predição segue em frente, a
     região de busca cresce a cada quadro sem correção, e a bola volta dentro dela: mesma trilha, erro máximo de 3,4 px.</p>
     <p>2. 20 e 30 quadros: mesma trilha, com 10 e 24 px. 45: com mais de 30 quadros no escuro a trilha é apagada,
@@ -507,8 +507,8 @@
     pela parábola, e a mesma trilha a reencontra (15 px). No quique (6 quadros), nenhum dos dois prevê o impulso.
     E o contrário: de volta ao V03 com o CA, o erro em 10 quadros sobe de 3 para 21 px. A bola rolando quase não
     acelera; a aceleração que o CA estima ali é quase só ruído, e a predição a multiplica por t²/2.</p>
-    <p>Diferença para o Python: lá o anteparo é pintado no quadro antes do detector; aqui só há os candidatos já
-    detectados, e a pintura é emulada com a parte da bola que o retângulo não cobre. Os 11 anteparos da Tabela 4 dão
+    <p>Diferença para o Python: lá a oclusão é pintada no quadro antes do detector; aqui só há os candidatos já
+    detectados, e a pintura é emulada com a parte da bola que o retângulo não cobre. As 11 oclusões da Tabela 4 dão
     os mesmos quadros escondidos e o mesmo desfecho, com o erro a menos de 1 px ou 5% (tests/test_apresentacao.py).</p>
   </aside>
 </section>
@@ -596,7 +596,7 @@
         <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-forma" d="M0-8L7.5 5H-7.5Z"/></svg>voo</li>
         <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-forma" d="M0-8L7 0L0 8L-7 0Z"/></svg>quique</li>
       </ul>
-      <figcaption>Tabela 4: o anteparo virtual no V03 e no V02. O caso de 45 quadros roda com max-dark 60.</figcaption>
+      <figcaption>Tabela 4: a oclusão virtual no V03 e no V02. O caso de 45 quadros roda com max-dark 60.</figcaption>
     </figure>
     <figure class="exp fragment" data-exp="escuro">
       <h3>Quanto tempo no escuro?</h3>
