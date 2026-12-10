@@ -31,8 +31,9 @@ html, body, .reveal-viewport { background: var(--preto); }
 .reveal { font-family: var(--fonte-texto); font-size: 24px; line-height: 1.35; color: var(--branco); }
 .reveal .slides { text-align: left; }
 /* clip, e não hidden: a aba âmbar passa da borda direita, e com hidden o slide ainda rolaria para o lado quando
-   algo nele pega o foco */
-.reveal .slides > section {
+   algo nele pega o foco. No PDF (?print-pdf), o reveal.js põe cada slide dentro de um .pdf-page: sem a altura
+   daqui, ele ficaria com a do conteúdo, que é todo absoluto, e o que se ancora no pé sairia da página. */
+.reveal .slides > section, .reveal .pdf-page > section {
   height: 1080px; padding: 0; box-sizing: border-box; overflow: clip;
   background: linear-gradient(155deg, var(--fundo-2) 0%, var(--fundo) 40%, var(--preto) 100%);
 }
@@ -42,7 +43,7 @@ html, body, .reveal-viewport { background: var(--preto); }
 .reveal strong, .reveal b { font-weight: 700; }
 
 /* meio-tom do rodapé: pontos âmbar que somem para cima e para a direita */
-.reveal .slides > section::after {
+.reveal .slides > section::after, .reveal .pdf-page > section::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 460px; z-index: 0; pointer-events: none;
   background-image: radial-gradient(circle, rgba(255, 166, 33, 0.5) 0 2.6px, transparent 3.2px);
   background-size: 17px 17px;
@@ -244,7 +245,7 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .campo-rotulo output { font: 700 24px var(--fonte-texto); color: var(--branco); white-space: nowrap; }
 .painel input[type="range"] { width: 100%; height: 28px; margin: 0; accent-color: var(--ambar); cursor: pointer; }
 .botoes { display: flex; flex-wrap: wrap; gap: 10px; }
-.leitura { min-height: 92px; padding: 14px 20px; border-left: 4px solid var(--ambar); background: rgba(255, 255, 255, 0.04); }
+.leitura { min-height: 92px; padding: 14px 20px; border: 1px solid #3a3a3a; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
 .estado { display: inline-block; padding: 3px 14px; border-radius: 6px; background: var(--ambar);
   font: 700 22px var(--fonte-texto); letter-spacing: 0.04em; text-transform: uppercase; color: var(--preto); }
 .estado[data-status="no_escuro"] { background: #96181c; color: var(--branco); }

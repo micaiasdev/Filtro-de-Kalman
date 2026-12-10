@@ -130,11 +130,14 @@ Cuidados:
 - **Navegador:** use o Chrome ou o Edge, onde a apresentação foi testada.
 - **Internet:** precisa dela, porque o reveal.js, o KaTeX e o D3 vêm de CDN.
 - **Sem Windows ou sem os MOV:** o passo 4 não roda, porque o recorte usa o codificador H.264 do Media
-  Foundation, que só existe no Windows. Os slides abrem do mesmo jeito, mas os de vídeo (1, 9 e 10) mostram um
-  aviso no lugar da imagem. Basta copiar os três MP4 de `apresentacao/videos/` de quem já os gerou para a mesma
+  Foundation, que só existe no Windows. Os slides abrem do mesmo jeito, mas os de vídeo (1, 9, 10 e 11) mostram
+  um aviso no lugar da imagem. Basta copiar os três MP4 de `apresentacao/videos/` de quem já os gerou para a mesma
   pasta.
 - **Para refazer tudo:** `src\apresentacao.py` sem etapa refaz também as fontes, as figuras e os dados.
   Isso pede os caches dos experimentos em `output/` e não é preciso para apresentar.
+- **PDF de reserva:** `.venv\Scripts\python apresentacao\abrir.py --pdf` imprime os 14 slides, um por página,
+  em `output/apresentacao/apresentacao.pdf` (fora do git), pelo Chrome ou pelo Edge, sem abrir janela. Os vídeos
+  saem parados num quadro, e o slide 11 no fim da jogada, com o gráfico inteiro.
 
 ### Teclas e demonstrações
 

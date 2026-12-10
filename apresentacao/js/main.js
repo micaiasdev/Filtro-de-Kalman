@@ -58,6 +58,9 @@ const deck = new Reveal(document.querySelector(".reveal"), {
   transitionSpeed: "fast",
   backgroundTransition: "none",
   katex: { version: "0.16.47" },
+  // no PDF de reserva (?print-pdf), um slide por página, com os painéis do slide 12 já revelados
+  pdfSeparateFragments: false,
+  pdfMaxPagesPerSlide: 1,
   plugins: [RevealNotes, RevealMath.KaTeX],
   // nos slides com um player de controles, o espaço, J, K, L, H, a vírgula e o ponto são do vídeo
   keyboardCondition: (e) => !teclaDoPlayer(e),
@@ -75,9 +78,16 @@ montarAoVivo(...demo("demo-ao-vivo"));
 montarAnteparo(...demo("demo-anteparo"));
 montarLab(document.getElementById("demo-lab")).catch((erro) => console.error(erro));
 const jogada = document.getElementById("res-jogada");
-montarBrutaFiltrada(jogada, players.get(jogada.querySelector(".player"))).catch((erro) => console.error(erro));
+const playerJogada = players.get(jogada.querySelector(".player"));
+montarBrutaFiltrada(jogada, playerJogada).catch((erro) => console.error(erro));
 montarExperimentos(document.getElementById("res-experimentos")).catch((erro) => console.error(erro));
-for (const p of players.values()) p.iniciar().catch((erro) => console.error(erro));
+for (const p of players.values()) {
+  p.iniciar()
+    // no PDF de reserva, a jogada dos resultados aparece inteira: o vídeo no fim, o gráfico completo e as
+    // contagens finais (o isPrintView já vale aqui: o initialize, logo abaixo, o define antes de um trecho chegar)
+    .then(() => { if (p === playerJogada && deck.isPrintView()) p.irPara(p.n - 1); })
+    .catch((erro) => console.error(erro));
+}
 
 await deck.initialize();
 slideAtual(deck.getCurrentSlide());
