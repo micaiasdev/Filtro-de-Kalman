@@ -184,8 +184,12 @@ export async function montarLab(raiz) {
 
   function lancar() {
     parar();
-    const t0 = performance.now();
+    // O relógio começa no primeiro quadro desenhado. O carimbo que o navegador passa a cada quadro pode ser anterior
+    // ao clique; com o performance.now() do clique como origem, o primeiro k às vezes dava -1, o desenho do quadro
+    // quebrava e a bola não saía.
+    let t0 = null;
     const passo = (agora) => {
+      t0 ??= agora;
       const k = Math.floor((agora - t0) / 1000 * VELOCIDADE);
       if (k >= n - 1) {
         animacao = null;
@@ -223,7 +227,7 @@ export async function montarLab(raiz) {
 
   for (const g of Object.values(graficos)) {
     g.aoApontar = (k) => {
-      parar();
+      if (animacao !== null) return;    // o ponteiro passando pelos gráficos, logo abaixo do botão, não corta a bola
       apontado = g;
       apontar(k);
     };
