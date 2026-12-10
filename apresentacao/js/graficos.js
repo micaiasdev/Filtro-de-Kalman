@@ -8,7 +8,7 @@
 //                 linha vertical que acompanha o ponteiro e marca o valor de cada série naquele quadro. Os valores
 //                 null são lacunas na linha. Os gráficos de um mesmo painel compartilham o eixo x, e o cursor de um vale
 //                 para todos.
-//   GraficoXY     pontos (x, y), ligados ou não por grupo (os experimentos do slide 12); a dica é a do ponto mais
+//   GraficoXY     pontos (x, y), ligados ou não por grupo (os experimentos do slide 13); a dica é a do ponto mais
 //                 perto do ponteiro.
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.2/+esm";
 

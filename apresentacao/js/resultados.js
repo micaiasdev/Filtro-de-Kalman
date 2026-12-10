@@ -36,7 +36,7 @@ function tabelaHtml(t, atributos = () => "") {
     <tbody>${t.linhas.map((l, i) => `<tr${atributos(l, i)}>${l.map((c) => celula("td", c)).join("")}</tr>`).join("")}</tbody>`;
 }
 
-// ------------------------------------------------------------------ slide 11: bruta × filtrada
+// ------------------------------------------------------------------ slide 12: bruta × filtrada
 export function montarBrutaFiltrada(raiz, player) {
   const $ = (s) => raiz.querySelector(s);
   const cor = cores(), figura = $(".bf-grafico"), dica = figura.querySelector(".dica"), modelo = $(".bf-modelo");
@@ -143,7 +143,7 @@ export function montarBrutaFiltrada(raiz, player) {
   });
 }
 
-// ------------------------------------------------------------------ slide 12: os experimentos
+// ------------------------------------------------------------------ slide 13: os experimentos
 export async function montarExperimentos(raiz) {
   const r = await carregarResultados(), cor = cores();
   const porModelo = { cv: cor.medicao, ca: cor.estimativa };      // as mesmas cores nos três painéis

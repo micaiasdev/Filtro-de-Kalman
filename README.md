@@ -130,33 +130,40 @@ Cuidados:
 - **Navegador:** use o Chrome ou o Edge, onde a apresentação foi testada.
 - **Internet:** precisa dela, porque o reveal.js, o KaTeX e o D3 vêm de CDN.
 - **Sem Windows ou sem os MOV:** o passo 4 não roda, porque o recorte usa o codificador H.264 do Media
-  Foundation, que só existe no Windows. Os slides abrem do mesmo jeito, mas os de vídeo (1, 9, 10 e 11) mostram
+  Foundation, que só existe no Windows. Os slides abrem do mesmo jeito, mas os de vídeo (1, 10, 11 e 12) mostram
   um aviso no lugar da imagem. Basta copiar os três MP4 de `apresentacao/videos/` de quem já os gerou para a mesma
   pasta.
 - **Para refazer tudo:** `src\apresentacao.py` sem etapa refaz também as fontes, as figuras e os dados.
   Isso pede os caches dos experimentos em `output/` e não é preciso para apresentar.
-- **PDF de reserva:** `.venv\Scripts\python apresentacao\abrir.py --pdf` imprime os 14 slides, um por página,
+- **PDF de reserva:** `.venv\Scripts\python apresentacao\abrir.py --pdf` imprime os 15 slides, um por página,
   em `output/apresentacao/apresentacao.pdf` (fora do git), pelo Chrome ou pelo Edge, sem abrir janela. Os vídeos
-  saem parados num quadro, e o slide 11 no fim da jogada, com o gráfico inteiro.
+  saem parados num quadro, e o slide 12 no fim da jogada, com o gráfico inteiro. O PDF traz sempre todos os
+  slides, mesmo os ocultos com a tecla M.
 
 ### Teclas e demonstrações
 
 - **Navegação:** as setas passam os slides, **S** abre a janela do apresentador (notas, tempo de cada slide e
   cronômetro; permita a janela pop-up) e **O** mostra todos os slides.
+- **Cronômetro:** fica no canto de baixo, ao lado do número do slide. Começa ao sair da capa, para no Obrigado
+  e fica vermelho depois dos 10 minutos. Voltar à capa o pausa sem zerar; **Z** o zera.
+- **Ocultar slides:** **M** abre a lista dos slides, com o tempo de cada um nas notas e o total previsto.
+  Desmarcar um slide o tira da apresentação, da numeração e da barra de progresso; marcar o põe de volta no lugar.
+  A escolha fica salva no navegador e vale também para a janela do apresentador. Ela depende do endereço: se o
+  `abrir.py` abrir em outra porta (8001, com a 8000 ocupada), a lista começa de novo com todos os slides.
 - **Slides com vídeo:** **espaço** ou **K** toca e pausa, **vírgula** e **ponto** andam 1 quadro, **J** e
   **L** andam 10 e **H** volta ao início do trecho.
 - **Filtro dos slides:** é o `apresentacao/js/kalman.js` e o `tracker.js`, a tradução do `src/kalman.py` e do
   `src/tracker.py`, conferida pelo `tests/test_apresentacao.py`.
-- **Laboratório simulado (slide 8):** uma bola com a gravidade e a restituição do V02 passa pelo filtro sozinho
+- **Laboratório simulado (slide 9):** uma bola com a gravidade e a restituição do V02 passa pelo filtro sozinho
   (`apresentacao/js/simulacao.js`). Passar o mouse nos gráficos mostra aquele quadro na cena; com o foco neles
   (Tab), as setas andam quadro a quadro.
-- **Oclusão (slide 10):** arraste o retângulo cinza ou puxe um canto. Com o foco nele (Tab), as setas o
+- **Oclusão (slide 11):** arraste o retângulo cinza ou puxe um canto. Com o foco nele (Tab), as setas o
   movem, Shift e as setas mudam o tamanho, e Esc devolve as setas aos slides.
-- **Bruta × filtrada (slide 11):** o gráfico da altura da bola se desenha junto com o vídeo, para a frente e
+- **Bruta × filtrada (slide 12):** o gráfico da altura da bola se desenha junto com o vídeo, para a frente e
   para trás, e um clique nele leva o vídeo àquele quadro. Os botões trocam o modelo da filtrada (CV 800 ou
   CA 6000), e as contagens embaixo do vídeo seguem as regras do experimento (i) (`apresentacao/js/comparacao.js`).
   Um clique num item da legenda embaixo do vídeo tira ou põe aquela marcação, e o último botão tira ou põe todas.
-- **Experimentos (slide 12):** a seta para a direita revela um painel por vez, com os números do relatório
+- **Experimentos (slide 13):** a seta para a direita revela um painel por vez, com os números do relatório
   (`apresentacao/dados/resultados.json`); passar o mouse num ponto ou numa linha mostra os valores.
 
 ## Cores do vídeo de saída

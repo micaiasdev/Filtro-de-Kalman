@@ -153,7 +153,7 @@ export async function montarLab(raiz) {
       <div><b>${atraso}</b><span>quadros de atraso no voo</span></div>`;
   }
 
-  // o alvo dos controles do filtro (ligarControles), como o player do slide 9
+  // o alvo dos controles do filtro (ligarControles), como o player do slide 10
   const lab = {
     cfg: { modelo: "cv", ...PADROES.cv, sigmaM: 2, ruido: 2, falhas: 0, oclusao: 12 },
     rodar(mudancas = {}) {

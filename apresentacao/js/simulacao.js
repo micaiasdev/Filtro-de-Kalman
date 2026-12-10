@@ -1,4 +1,4 @@
-// Laboratório do slide 8: uma bola simulada, com a gravidade e a restituição medidas no V02, e o nosso filtro de
+// Laboratório do slide 9: uma bola simulada, com a gravidade e a restituição medidas no V02, e o nosso filtro de
 // Kalman sozinho sobre as medições. Aqui toda medição corrige, porque não há a região de busca do rastreador. O que
 // se vê é só o filtro, contra a posição verdadeira, que a simulação conhece. Sem DOM: roda no navegador e no Node
 // (tests/test_apresentacao.py).

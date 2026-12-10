@@ -1,6 +1,6 @@
 // Slide "Filtro ao vivo no vídeo": o painel ao lado do player. Cada mudança de modelo, σd, σm ou max-dark roda o
 // rastreador de novo sobre todos os candidatos do trecho e redesenha o quadro na tela. Os controles do filtro
-// (ligarControles) servem também ao laboratório do slide 8.
+// (ligarControles) servem também ao laboratório do slide 9.
 import { PADROES } from "./player.js";
 
 // os três níveis de σd de cada modelo no experimento (ii) (CONFIGS_II do experimentos.py)
@@ -20,7 +20,7 @@ export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 /**
  * Liga os controles do filtro de um painel (modelo, σd com os atalhos, σm e max-dark) a um alvo com `cfg` e
- * `rodar(mudancas)`: o player deste slide ou o laboratório do slide 8. Os ids são `${prefixo}-sigma-d` e assim por
+ * `rodar(mudancas)`: o player deste slide ou o laboratório do slide 9. Os ids são `${prefixo}-sigma-d` e assim por
  * diante, e os dois slides mudam o filtro do mesmo jeito.
  */
 export function ligarControles(painel, alvo, prefixo) {

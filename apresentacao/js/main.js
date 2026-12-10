@@ -1,5 +1,5 @@
 // Entrada da apresentação: monta o topo de cada slide (marca e aba das seções), os players de vídeo e as
-// demonstrações, e inicia o reveal.js.
+// demonstrações, tira os slides ocultos, inicia o reveal.js e liga o painel dos slides (M) e o cronômetro.
 import Reveal from "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.esm.js";
 import RevealNotes from "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/notes/notes.esm.js";
 import RevealMath from "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/math/math.esm.js";
@@ -8,6 +8,8 @@ import { montarAoVivo } from "./ao-vivo.js";
 import { montarAnteparo } from "./anteparo.js";
 import { montarLab } from "./lab.js";
 import { montarBrutaFiltrada, montarExperimentos } from "./resultados.js";
+import { prepararOcultos, ligarOcultos } from "./ocultos.js";
+import { montarCronometro } from "./cronometro.js";
 
 // data-secao de cada <section> -> rótulo na aba
 const SECOES = [
@@ -23,11 +25,8 @@ const MARCA = `<svg width="54" height="40" viewBox="0 0 54 40" aria-hidden="true
   <path d="M4 36 Q 20 -4 44 22" fill="none" stroke="#ffa621" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 7"/>
   <circle cx="45" cy="24" r="7" fill="#ffa621"/></svg>`;
 
-function montarTopo(slides, irPara) {
-  const primeiro = {};
-  slides.forEach((s, i) => {
-    if (s.dataset.secao && !(s.dataset.secao in primeiro)) primeiro[s.dataset.secao] = i;
-  });
+/** irParaSecao(chave): o clique numa aba, com o data-secao dela. */
+function montarTopo(slides, irParaSecao) {
   for (const s of slides) {
     const topo = document.createElement("header");
     topo.className = "topo";
@@ -37,7 +36,7 @@ function montarTopo(slides, irPara) {
       <nav class="abas"><ul>${abas}</ul></nav>`;
     topo.addEventListener("click", (e) => {
       const chave = e.target.closest("li")?.dataset.ir;
-      if (chave in primeiro) irPara(primeiro[chave]);
+      if (chave) irParaSecao(chave);
     });
     s.prepend(topo);
   }
@@ -58,15 +57,21 @@ const deck = new Reveal(document.querySelector(".reveal"), {
   transitionSpeed: "fast",
   backgroundTransition: "none",
   katex: { version: "0.16.47" },
-  // no PDF de reserva (?print-pdf), um slide por página, com os painéis do slide 12 já revelados
+  // no PDF de reserva (?print-pdf), um slide por página, com os painéis do slide 13 já revelados
   pdfSeparateFragments: false,
   pdfMaxPagesPerSlide: 1,
   plugins: [RevealNotes, RevealMath.KaTeX],
-  // nos slides com um player de controles, o espaço, J, K, L, H, a vírgula e o ponto são do vídeo
-  keyboardCondition: (e) => !teclaDoPlayer(e),
+  // com o painel dos slides (M) aberto, as teclas são dele; nos slides com um player de controles, o espaço, J, K,
+  // L, H, a vírgula e o ponto são do vídeo
+  keyboardCondition: (e) => !document.querySelector("dialog[open]") && !teclaDoPlayer(e),
 });
 
-montarTopo([...document.querySelectorAll(".reveal .slides > section")], (i) => deck.slide(i));
+const secoes = [...document.querySelectorAll(".reveal .slides > section")];
+// a aba leva ao primeiro slide da seção que está na apresentação (os ocultos ficam fora)
+montarTopo(secoes, (chave) => {
+  const alvo = deck.getHorizontalSlides().find((s) => s.dataset.secao === chave);
+  if (alvo) deck.slide(deck.getIndices(alvo).h);
+});
 
 const players = new Map([...document.querySelectorAll(".player[data-trecho]")].map((el) => [el, new Player(el)]));
 // cada demonstração: o painel e o player do slide
@@ -88,10 +93,25 @@ for (const p of players.values()) {
     .then(() => { if (p === playerJogada && deck.isPrintView()) p.irPara(p.n - 1); })
     .catch((erro) => console.error(erro));
 }
+// os slides ocultos saem só agora, com tudo montado, e antes do initialize
+prepararOcultos(secoes);
 
 await deck.initialize();
 slideAtual(deck.getCurrentSlide());
 deck.on("slidechanged", (e) => slideAtual(e.currentSlide));
+
+/** As abas das seções sem nenhum slide na apresentação ficam apagadas. */
+function marcarAbas() {
+  const presentes = new Set(deck.getHorizontalSlides().map((s) => s.dataset.secao));
+  for (const li of document.querySelectorAll(".topo li[data-ir]")) li.classList.toggle("vazia", !presentes.has(li.dataset.ir));
+}
+marcarAbas();
+const cronometro = montarCronometro(deck);
+ligarOcultos(deck, new Map(SECOES), () => {
+  slideAtual(deck.getCurrentSlide());   // a reancoragem nem sempre dispara o slidechanged
+  marcarAbas();
+  cronometro?.atualizar();
+});
 
 // O navegador só baixa uma fonte quando um texto visível a usa, e o KaTeX esconde o texto até ela chegar:
 // sem isto, a fórmula de um slide aparece com letras faltando na primeira visita. Baixa as do KaTeX já.

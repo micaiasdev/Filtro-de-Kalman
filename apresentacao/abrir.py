@@ -9,7 +9,7 @@ sem os módulos JavaScript: o Chrome bloqueia os dois. A raiz é a do repositór
 apresentacao/, porque a página usa figuras de relatorio/figuras/.
 
 Com --pdf, imprime o PDF de reserva (o ?print-pdf do reveal.js, um slide por página, com os três painéis do
-slide 12 juntos) com o Chrome ou o Edge em modo headless, e sai. Os vídeos saem parados num quadro; o do slide 11,
+slide 13 juntos) com o Chrome ou o Edge em modo headless, e sai. Os vídeos saem parados num quadro; o do slide 12,
 no fim da jogada, com o gráfico completo e as contagens finais. O PDF fica em output/, que não vai para o
 repositório.
 """

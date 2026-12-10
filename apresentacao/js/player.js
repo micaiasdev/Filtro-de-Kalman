@@ -25,8 +25,11 @@ const todos = [];
 let corrente = null;          // o slide na tela
 let ativo = null;             // o player que recebe o teclado: o do slide atual, se tiver controles
 
+/** A tecla é do player do slide atual? Não com um diálogo aberto por cima (o painel dos slides, tecla M). A janela
+ *  do apresentador repassa as teclas ao iframe só com o keyCode, sem o key: essas ficam com o reveal.js. */
 export function teclaDoPlayer(e) {
-  return ativo !== null && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() in TECLAS;
+  return ativo !== null && !e.ctrlKey && !e.altKey && !e.metaKey && e.key?.toLowerCase() in TECLAS
+    && !document.querySelector("dialog[open]");
 }
 
 document.addEventListener("keydown", (e) => {
@@ -126,7 +129,9 @@ export class Player {
     this.aoDesenhar = null;             // (ctx, j) antes do desenho do filtro no quadro j do rastreador
     // as marcações que o slide escondeu (mostrarMarcacoes): medicao, predicao, busca, estimativa, descartado, faixa
     this.ocultas = new Set();
-    raiz.innerHTML = `<div class="quadro"><video muted playsinline preload="auto" disablepictureinpicture
+    // data-ignore: quem toca e pausa é o slideAtual; sem ele, o reveal.js pausaria o vídeo do slide atual quando
+    // um slide é ocultado ou exibido (ocultos.js)
+    raiz.innerHTML = `<div class="quadro"><video muted playsinline preload="auto" disablepictureinpicture data-ignore
         ${o.poster ? `poster="${o.poster}"` : ""}></video><canvas></canvas><div class="faixa" hidden></div></div>`
       + (this.controles ? TRANSPORTE : "");
     this.video = raiz.querySelector("video");

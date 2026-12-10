@@ -39,6 +39,15 @@ html, body, .reveal-viewport { background: var(--preto); }
 }
 .reveal .progress { color: var(--ambar); height: 5px; }
 .reveal .slide-number { background: transparent; color: var(--cinza); font: 700 15px var(--fonte-texto); right: 16px; bottom: 12px; }
+/* o cronômetro (cronometro.js), à esquerda do número do slide e na mesma linha; vermelho depois dos 10 minutos */
+.reveal .cronometro { position: absolute; right: 92px; bottom: 12px; z-index: 31; padding: 5px; pointer-events: none;
+  font: 700 15px var(--fonte-texto); color: var(--cinza); font-variant-numeric: tabular-nums; }
+.reveal .cronometro.estourou { color: var(--predicao); }
+/* no Chrome e no Edge, preso à esquerda do número, que muda de largura (8 / 15, 15 / 15) */
+@supports (anchor-name: --a) {
+  .reveal .slide-number { anchor-name: --numero-do-slide; }
+  .reveal .cronometro { position-anchor: --numero-do-slide; right: calc(anchor(left) + 4px); bottom: anchor(bottom); }
+}
 .reveal p { margin: 0 0 22px; }
 .reveal strong, .reveal b { font-weight: 700; }
 
@@ -63,6 +72,7 @@ html, body, .reveal-viewport { background: var(--preto); }
 .abas li { font-size: 24px; color: var(--preto); cursor: pointer; }
 .abas li.ativa { font-weight: 700; }
 .abas li:hover { text-decoration: underline; text-underline-offset: 6px; }
+.abas li.vazia { opacity: 0.4; cursor: default; text-decoration: none; }     /* seção com todos os slides ocultos */
 section.capa .abas::before { background: var(--branco); }
 
 /* ---------------------------------------------------------------- títulos */
@@ -195,6 +205,23 @@ section.capa::after { z-index: 1; }
 .diagrama .rotulo { fill: var(--cinza); font: 400 18px var(--fonte-texto); }
 .diagrama .ponta { fill: var(--cinza); }
 
+/* ---------------------------------------------------------------- slide 8: distância de Mahalanobis */
+.maha { display: grid; grid-template-columns: 860px 1fr; gap: 70px; align-items: start; }
+.maha .lista-seta > li { margin-bottom: 26px; }
+.maha .porque { margin-top: 6px; }
+.maha-figura { margin: 0; }
+.maha-figura svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* as cores do rastreador: região de busca e predição vermelhas, candidato dentro azul (a medição), fora cinza */
+.maha-figura .busca { fill: rgba(229, 72, 77, 0.07); stroke: var(--predicao); stroke-width: 2.5; stroke-dasharray: 9 7; }
+.maha-figura .pred { fill: none; stroke: var(--predicao); stroke-width: 3; stroke-linecap: round; }
+.maha-figura .dentro { fill: none; stroke: var(--medicao); stroke-width: 3; }
+.maha-figura .fora { fill: none; stroke: var(--descartado); stroke-width: 3; }
+.maha-figura .regua { stroke: var(--cinza); stroke-width: 1.5; stroke-dasharray: 3 5; }
+.maha-figura text { fill: var(--cinza); font: 20px var(--fonte-texto); text-anchor: middle; }
+.maha-figura .titulo-painel { fill: var(--branco); font-size: 24px; font-weight: 700; }
+.maha-figura .veredito { fill: var(--branco); font-weight: 700; }
+.maha-figura figcaption { margin-top: 10px; font-size: 19px; color: var(--cinza); }
+
 /* ---------------------------------------------------------------- slides de demonstração: título numa linha só */
 section.demo .titulo { top: 168px; }
 section.demo .titulo h2 .ambar { display: inline; }
@@ -225,7 +252,7 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .velocidades { display: flex; gap: 6px; }
 .velocidades button { padding: 6px 10px; }
 
-/* ---------------------------------------------------------------- slides 9 e 10: vídeo e painel */
+/* ---------------------------------------------------------------- slides 10 e 11: vídeo e painel */
 .video-painel { display: grid; grid-template-columns: 1090px 1fr; gap: 46px; align-items: start; }
 .legenda { display: flex; flex-wrap: wrap; gap: 8px 30px; margin: 14px 0 0; padding: 0; list-style: none;
   font-size: 19px; color: var(--cinza); }
@@ -259,7 +286,7 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .resumo b { display: block; font: 700 36px/1.1 var(--fonte-titulo); color: var(--branco); white-space: nowrap; }
 .resumo span { font-size: 18px; color: var(--cinza); }
 
-/* ---------------------------------------------------------------- slide 8: laboratório */
+/* ---------------------------------------------------------------- slide 9: laboratório */
 .lab { display: grid; grid-template-columns: 1090px 1fr; gap: 46px; align-items: start; }
 .lab .painel { gap: 22px; }
 .campos { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
@@ -326,7 +353,7 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .grafico .alvo { fill: transparent; cursor: crosshair; }
 .grafico .alvo.clicavel { cursor: pointer; }
 
-/* ---------------------------------------------------------------- slide 10: o anteparo, na cor do track.py */
+/* ---------------------------------------------------------------- slide 11: o anteparo, na cor do track.py */
 /* a borda preta e branca, por dentro, destaca o cinza em qualquer fundo (a parede bege do V02, a mesa azul do V03)
    sem passar da área que esconde a bola */
 .player .anteparo { position: absolute; background: #787878; cursor: move; touch-action: none;
@@ -342,7 +369,7 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .anteparo .alca[data-alca="sw"] { left: -16px; bottom: -16px; cursor: nesw-resize; }
 .anteparo .alca[data-alca="se"] { right: -16px; bottom: -16px; cursor: nwse-resize; }
 
-/* ---------------------------------------------------------------- slide 11: bruta × filtrada */
+/* ---------------------------------------------------------------- slide 12: bruta × filtrada */
 .bruta-filtrada { display: grid; grid-template-columns: 880px 1fr; gap: 46px; align-items: start; }
 .bruta-filtrada .legenda { gap: 6px 22px; margin-top: 10px; font-size: 18px; }
 /* a legenda do vídeo tira e põe cada marcação: tirada, ela fica apagada e riscada */
@@ -370,7 +397,7 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .tabela tr.ativa td { background: rgba(255, 166, 33, 0.1); color: var(--branco); font-weight: 700; }
 .tabela-fonte { margin: 0; font-size: 16px; color: var(--cinza); }
 
-/* ---------------------------------------------------------------- slide 12: os experimentos */
+/* ---------------------------------------------------------------- slide 13: os experimentos */
 .experimentos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 50px; align-items: start; }
 .exp { display: grid; gap: 10px; margin: 0; }
 .exp h3 { margin: 0; }
@@ -387,7 +414,7 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 /* a dica dos gráficos fica por cima do slide, ao lado do ponto */
 .bf-grafico .dica, .exp-grafico .dica { top: 0; }
 
-/* ---------------------------------------------------------------- slide 13: conclusão */
+/* ---------------------------------------------------------------- slide 14: conclusão */
 .conclusao { display: grid; grid-template-columns: repeat(3, 1fr); gap: 56px; }
 .conclusao .cartao { --inclina: 6deg; padding: 36px 40px 30px 46px; }
 .conclusao ul { margin: 0; padding-left: 24px; color: var(--cinza); font-size: 22px; }
@@ -398,9 +425,34 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 .fecho p { margin: 0; font-size: 24px; color: var(--cinza); }
 .fecho p b { color: var(--branco); }
 
-/* ---------------------------------------------------------------- slide 14: obrigado */
+/* ---------------------------------------------------------------- slide 15: obrigado */
 section.final .capa-fundo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
 section.final::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.86) 40%, rgba(0, 0, 0, 0.35) 75%, rgba(0, 0, 0, 0.15) 100%); }
 section.final::after { z-index: 1; }
 section.final .capa-texto { top: 330px; }
+
+/* ---------------------------------------------------------------- painel dos slides (ocultos.js, tecla M) */
+/* fica fora do .reveal, sem a escala do palco: os tamanhos são os da tela */
+.painel-slides { box-sizing: border-box; width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+  padding: 24px 28px 22px; border: 2px solid var(--ambar); border-radius: 14px; background: var(--fundo-2);
+  font: 16px/1.35 var(--fonte-texto); color: var(--branco); }
+.painel-slides::backdrop { background: rgba(0, 0, 0, 0.65); }
+.painel-slides h2 { margin: 0 0 6px; font: 700 26px/1.1 var(--fonte-titulo); letter-spacing: -0.02em; text-transform: uppercase; }
+.painel-slides p { margin: 0 0 12px; color: var(--cinza); }
+.painel-slides fieldset { margin: 0 0 6px; padding: 0; border: 0; }
+.painel-slides legend { margin-bottom: 2px; padding: 0; font-weight: 700; color: var(--ambar); }
+.painel-slides label { display: grid; grid-template-columns: 18px 24px 1fr auto; align-items: center; gap: 10px;
+  padding: 3px 8px; border-radius: 6px; cursor: pointer; }
+.painel-slides label:hover { background: rgba(255, 255, 255, 0.07); }
+.painel-slides input { width: 18px; height: 18px; margin: 0; accent-color: var(--ambar); cursor: pointer; }
+.painel-slides input:disabled { cursor: not-allowed; }
+.painel-slides input:focus-visible { outline: 3px solid var(--ambar); outline-offset: 3px; }
+.painel-slides .num, .painel-slides .tempo { color: var(--cinza); font-variant-numeric: tabular-nums; text-align: right; }
+.painel-slides input:not(:checked) ~ .nome { color: #8a8a8a; text-decoration: line-through; }
+.painel-slides .total { margin: 12px 0 14px; }
+.painel-slides .total b { color: var(--branco); }
+.painel-slides .total.estourou b { color: var(--predicao); }
+.painel-slides .botoes { justify-content: flex-end; }
+.painel-slides .botoes button { min-height: 40px; font-size: 17px; }
+.painel-slides .botoes button:focus-visible { outline: 3px solid var(--ambar); outline-offset: 3px; }
