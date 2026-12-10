@@ -124,6 +124,8 @@ export class Player {
     this.aoRodar = null;                // () a cada rodada nova do rastreador
     this.aoQuadro = null;               // (i, saída do rastreador) a cada quadro mostrado
     this.aoDesenhar = null;             // (ctx, j) antes do desenho do filtro no quadro j do rastreador
+    // as marcações que o slide escondeu (mostrarMarcacoes): medicao, predicao, busca, estimativa, descartado, faixa
+    this.ocultas = new Set();
     raiz.innerHTML = `<div class="quadro"><video muted playsinline preload="auto" disablepictureinpicture
         ${o.poster ? `poster="${o.poster}"` : ""}></video><canvas></canvas><div class="faixa" hidden></div></div>`
       + (this.controles ? TRANSPORTE : "");
@@ -266,13 +268,22 @@ export class Player {
   }
 
   // ---------------------------------------------------------------- desenho
+  /** Mostra ou esconde marcações do desenho (os nomes de this.ocultas) e redesenha o quadro na tela. */
+  mostrarMarcacoes(nomes, visivel) {
+    for (const m of nomes) {
+      if (visivel) this.ocultas.delete(m);
+      else this.ocultas.add(m);
+    }
+    if (this.pronto) this.#mostrar(this.i);
+  }
+
   #mostrar(i) {
     this.i = i = Math.max(0, Math.min(this.n - 1, i));
     const j = this.desloc + i, s = this.saidas[j];
     this.#desenhar(j);
     if (this.comFaixa) {
       const escuro = s.status === "no_escuro", perdida = s.status === "perdido";
-      this.faixa.hidden = !(escuro || perdida);
+      this.faixa.hidden = !(escuro || perdida) || this.ocultas.has("faixa");
       this.faixa.classList.toggle("perdida", perdida);
       this.faixa.textContent = escuro ? `NO ESCURO: só a predição (${s.dark}/${this.cfg.maxDark})`
         : "TRILHA PERDIDA: recomeçando a busca";
@@ -286,7 +297,7 @@ export class Player {
   }
 
   #desenhar(j) {
-    const ctx = this.ctx, s = this.saidas[j], cor = this.cores;
+    const ctx = this.ctx, s = this.saidas[j], cor = this.cores, ver = (m) => !this.ocultas.has(m);
     const { largura, altura } = this.dados;
     ctx.clearRect(0, 0, largura, altura);
     this.aoDesenhar?.(ctx, j);
@@ -298,8 +309,8 @@ export class Player {
       ctx.lineWidth = w;
       ctx.stroke();
     };
-    for (const p of s.rejected) anel(p, 5, cor.descartado, 2);
-    if (s.gate !== null) {
+    if (ver("descartado")) for (const p of s.rejected) anel(p, 5, cor.descartado, 2);
+    if (ver("busca") && s.gate !== null) {
       const [[cx, cy], [a, b], ang] = s.gate;
       if (Math.max(a, b) < 4 * altura) {
         ctx.beginPath();
@@ -310,15 +321,15 @@ export class Player {
       }
     }
     const inicio = this.inicios[j];
-    if (inicio !== null && j > inicio) {
+    if (ver("estimativa") && inicio !== null && j > inicio) {
       ctx.beginPath();
       for (let k = inicio; k <= j; k++) ctx.lineTo(...this.saidas[k].est);
       ctx.strokeStyle = cor.estimativa;
       ctx.lineWidth = 2.5;
       ctx.stroke();
     }
-    if (s.meas !== null) anel(s.meas, 10, cor.medicao, 2.5);
-    if (s.pred !== null) {
+    if (ver("medicao") && s.meas !== null) anel(s.meas, 10, cor.medicao, 2.5);
+    if (ver("predicao") && s.pred !== null) {
       const [x, y] = s.pred, r = 7;
       ctx.beginPath();
       ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
@@ -327,7 +338,7 @@ export class Player {
       ctx.lineWidth = 2.5;
       ctx.stroke();
     }
-    if (s.est !== null) {
+    if (ver("estimativa") && s.est !== null) {
       for (const [r, c] of [[5.5, "#000"], [4.2, cor.estimativa]]) {
         ctx.beginPath();
         ctx.arc(s.est[0], s.est[1], r, 0, 2 * Math.PI);

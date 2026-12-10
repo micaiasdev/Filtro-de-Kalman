@@ -345,6 +345,16 @@ section.demo .corpo { top: 284px; bottom: 36px; }
 /* ---------------------------------------------------------------- slide 11: bruta × filtrada */
 .bruta-filtrada { display: grid; grid-template-columns: 880px 1fr; gap: 46px; align-items: start; }
 .bruta-filtrada .legenda { gap: 6px 22px; margin-top: 10px; font-size: 18px; }
+/* a legenda do vídeo tira e põe cada marcação: tirada, ela fica apagada e riscada */
+.marcacoes { align-items: center; }
+.marcacoes [data-marcacao] { display: flex; align-items: center; gap: 8px; padding: 4px 0; border: 0; background: none;
+  font: inherit; color: inherit; cursor: pointer; }
+.marcacoes [data-marcacao][aria-pressed="false"] { color: #8a8a8a; text-decoration: line-through; }
+.marcacoes [data-marcacao][aria-pressed="false"] svg { opacity: 0.35; }
+.marcacoes [data-marcacao]:hover { color: var(--branco); }
+.marcacoes button:focus-visible { outline: 3px solid var(--ambar); outline-offset: 4px; }
+.marcacoes .botoes button { min-height: 36px; padding: 2px 12px; font-size: 17px; }
+.legenda .g-faixa { fill: rgba(150, 24, 28, 0.9); stroke: none; }       /* a faixa "no escuro" do player */
 .bf-contagem { margin-top: 18px; }
 .bf-lado { display: grid; gap: 12px; }
 .bf-modelo { justify-content: flex-start; align-items: center; }

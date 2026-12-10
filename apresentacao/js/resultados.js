@@ -115,6 +115,24 @@ export function montarBrutaFiltrada(raiz, player) {
     if (b) player.rodar({ modelo: b.dataset.modelo, ...PADROES[b.dataset.modelo] });
   });
 
+  // a legenda embaixo do vídeo tira e põe cada marcação dele (player.mostrarMarcacoes); o último botão, todas: tira
+  // se estão todas no vídeo e, senão, põe as que faltam
+  const marcacoes = $(".marcacoes"), todas = marcacoes.querySelector(".todas");
+  const itens = [...marcacoes.querySelectorAll("[data-marcacao]")], nomes = itens.map((b) => b.dataset.marcacao);
+  const legenda = () => {
+    for (const b of itens) b.setAttribute("aria-pressed", !player.ocultas.has(b.dataset.marcacao));
+    todas.textContent = player.ocultas.size ? "Pôr todas" : "Tirar todas";
+  };
+  marcacoes.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+  marcacoes.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b === todas) player.mostrarMarcacoes(nomes, player.ocultas.size > 0);
+    else player.mostrarMarcacoes([b.dataset.marcacao], player.ocultas.has(b.dataset.marcacao));
+    legenda();
+  });
+  legenda();
+
   // a Tabela 2 do relatório, com a linha do modelo escolhido em destaque
   return carregarResultados().then((r) => {
     const t = r.tabelas["2"];

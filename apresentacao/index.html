@@ -519,13 +519,16 @@
   <div class="corpo bruta-filtrada" id="res-jogada">
     <div>
       <div class="player" data-trecho="v04_jogada" data-controles data-velocidade="0.5"></div>
-      <ul class="legenda">
-        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-medicao" r="9"/></svg>medição</li>
-        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-predicao" d="M-8 0H8M0-8V8"/></svg>predição</li>
-        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><ellipse class="g-busca" rx="11" ry="7"/></svg>região de busca</li>
-        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-trilha" d="M-12 6Q-4-10 4 0"/><circle class="g-estimativa" cx="5" cy="1" r="5"/></svg>estimativa e trilha</li>
-        <li><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-descartado" r="6"/></svg>candidato descartado</li>
-      </ul>
+      <!-- só neste slide, a legenda tira e põe cada marcação do vídeo (resultados.js) -->
+      <div class="legenda marcacoes" role="group" aria-label="Marcações no vídeo: um clique tira ou põe">
+        <button data-marcacao="medicao"><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-medicao" r="9"/></svg>medição</button>
+        <button data-marcacao="predicao"><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-predicao" d="M-8 0H8M0-8V8"/></svg>predição</button>
+        <button data-marcacao="busca"><svg viewBox="-13 -13 26 26" aria-hidden="true"><ellipse class="g-busca" rx="11" ry="7"/></svg>região de busca</button>
+        <button data-marcacao="estimativa"><svg viewBox="-13 -13 26 26" aria-hidden="true"><path class="g-trilha" d="M-12 6Q-4-10 4 0"/><circle class="g-estimativa" cx="5" cy="1" r="5"/></svg>estimativa e trilha</button>
+        <button data-marcacao="descartado"><svg viewBox="-13 -13 26 26" aria-hidden="true"><circle class="g-descartado" r="6"/></svg>candidato descartado</button>
+        <button data-marcacao="faixa"><svg viewBox="-13 -13 26 26" aria-hidden="true"><rect class="g-faixa" x="-12" y="-5" width="24" height="10" rx="1.5"/></svg>aviso no escuro</button>
+        <span class="botoes"><button class="todas">Tirar todas</button></span>
+      </div>
       <div class="campo bf-contagem">
         <span class="campo-rotulo bf-ate"></span>
         <div class="resumo bf-conta"></div>
@@ -555,7 +558,8 @@
   <aside class="notes">
     <p><b>0:50.</b> A mesma jogada, com a pergunta do experimento (i): a trajetória bruta (em cada quadro, o maior
     candidato do detector, sem filtro) ou a filtrada? O gráfico é a altura da bola e se desenha junto com o vídeo, para a
-    frente e para trás; um clique nele leva o vídeo àquele quadro.</p>
+    frente e para trás; um clique nele leva o vídeo àquele quadro. Um clique num item da legenda embaixo do vídeo tira
+    ou põe aquela marcação, e o último botão tira ou põe todas.</p>
     <p>1. Tocar a 0,5×. Pontos brancos: a anotação; linha azul: a bruta; âmbar: a filtrada com o CA 6000; faixa cinza:
     a trilha no escuro. As contagens embaixo do vídeo vão somando nos quadros anotados.</p>
     <p>2. Na rebatida do começo e depois dos quiques, a faixa cinza aparece com a linha azul ainda na bola: a predição

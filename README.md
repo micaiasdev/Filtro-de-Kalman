@@ -155,6 +155,7 @@ Cuidados:
 - **Bruta × filtrada (slide 11):** o gráfico da altura da bola se desenha junto com o vídeo, para a frente e
   para trás, e um clique nele leva o vídeo àquele quadro. Os botões trocam o modelo da filtrada (CV 800 ou
   CA 6000), e as contagens embaixo do vídeo seguem as regras do experimento (i) (`apresentacao/js/comparacao.js`).
+  Um clique num item da legenda embaixo do vídeo tira ou põe aquela marcação, e o último botão tira ou põe todas.
 - **Experimentos (slide 12):** a seta para a direita revela um painel por vez, com os números do relatório
   (`apresentacao/dados/resultados.json`); passar o mouse num ponto ou numa linha mostra os valores.
 
